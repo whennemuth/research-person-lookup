@@ -6,10 +6,17 @@
  * nothing needs AWS. Who the search asks is separate (LOOKUP_SOURCES): the sample people, or with `live` a landscape's
  * real CDM and Huron. Deployed, the DynamoDB-backed stores and the real sources are used.
  *
- * So far only the role lookup exists, offline only; each store and source joins as its phase adds it, with an
- * interface, an in-memory implementation and a DynamoDB one.
+ * So far: the search (src/search/, its sources sample or live) and the role lookup (offline only). Each store joins as
+ * its phase adds it, with an interface, an in-memory implementation and a DynamoDB one.
  */
 import { isRunningInLambda } from '../platform/Utils';
+import { Lists } from '../search/Lists';
+import { CdmDisplayMapper } from '../search/Records';
+import { SearchService } from '../search/SearchService';
+import { InMemoryCdmSource, InMemoryHuronSource, StaticListSource } from './offline/OfflineSources';
+import {
+  SAMPLE_CDM_RECORDS, SAMPLE_HURON_PEOPLE, SAMPLE_IDP_NAME, SAMPLE_ORGS, SAMPLE_ROLES
+} from './offline/SamplePeople';
 import { SAMPLE_USERS } from './offline/SampleUsers';
 
 /** The landscape's name when none is set: a local run */
@@ -33,6 +40,7 @@ export class InMemoryRoleLookup implements RoleLookup {
 
 export class ServiceProvider {
   private static roleLookup?: RoleLookup;
+  private static searchService?: Promise<SearchService>;
 
   /** A local run on in-memory stores (never true in Lambda) */
   static isOffline(): boolean {
@@ -57,9 +65,36 @@ export class ServiceProvider {
     return this.roleLookup ??= new InMemoryRoleLookup(this.offlineRoleSeed());
   }
 
+  /**
+   * The search: over the sample people (offline only), or a landscape's real CDM and Huron. Made once; a failure to
+   * make it (the config secret unreadable, say) is tried again on the next call.
+   */
+  static getSearchService(): Promise<SearchService> {
+    return this.searchService ??= this.makeSearchService().catch(error => {
+      this.searchService = undefined;
+      throw error;
+    });
+  }
+
+  private static async makeSearchService(): Promise<SearchService> {
+    if (this.sources() === 'sample') {
+      this.requireOffline('The sample people');
+      return new SearchService({
+        cdm: new InMemoryCdmSource(SAMPLE_CDM_RECORDS),
+        huron: new InMemoryHuronSource(SAMPLE_HURON_PEOPLE),
+        lists: new Lists(new StaticListSource(SAMPLE_ORGS, SAMPLE_ROLES)),
+        cdmMapper: async () => new CdmDisplayMapper({ currentTerms: [], idpName: SAMPLE_IDP_NAME })
+      });
+    }
+    // Loaded only for live sources: it brings in the config chain and the AWS SDK
+    const { liveSearchService } = require('../search/live/LiveSearch') as typeof import('../search/live/LiveSearch');
+    return liveSearchService(this.landscape());
+  }
+
   /** Forget every service made, so the next call makes it again from the environment (tests) */
   static reset(): void {
     this.roleLookup = undefined;
+    this.searchService = undefined;
   }
 
   /** Sample data must never be served by a deployed app */

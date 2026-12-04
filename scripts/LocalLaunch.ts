@@ -6,7 +6,7 @@
  *   npm run dev                                         signed in as bugs, an Admin, on sample sources
  *   npm run dev -- --user porky --roles ApiUser
  *   npm run dev -- --roles none                         the no-access page
- *   npm run dev -- --sources live --landscape staging   (not yet: live sources arrive with the search core)
+ *   npm run dev -- --sources live --landscape staging   the staging landscape's real CDM and Huron (read-only)
  *   npm run dev:watch                                   the same, restarting when a TypeScript file changes
  *
  * With the local sign-in (LocalSignIn.ts) in front of the UI handler, every page request arrives signed in as the
@@ -22,9 +22,6 @@ import { parse } from 'dotenv';
 import { LocalLaunchOptions } from './LocalLaunchOptions';
 
 export const ENV_FILE = join(__dirname, 'LocalLaunch.env');
-
-/** Whether --sources live works yet: it needs the search core's live sources */
-export const LIVE_SOURCES_AVAILABLE = false;
 
 const readSettings = (): Record<string, string> => existsSync(ENV_FILE) ? parse(readFileSync(ENV_FILE)) : {};
 
@@ -52,9 +49,6 @@ const startServer = (): void => {
 
 export const launch = (args: string[]): void => {
   const options = new LocalLaunchOptions(readSettings(), args);
-  if (options.sources === 'live' && !LIVE_SOURCES_AVAILABLE) {
-    throw new Error('--sources live is not available yet: it arrives with the search core. Use --sources sample (the default).');
-  }
   const { variables, unset } = options.environment();
   unset.forEach(name => { delete process.env[name]; });
   Object.assign(process.env, variables);

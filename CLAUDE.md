@@ -14,6 +14,10 @@ the checks are in [README.md](README.md); read the section you need. Workspace-w
 - **Sample data never reaches a deployed app**: offline-only services go through `ServiceProvider.requireOffline()`,
   which refuses in Lambda. Sample people and users are cartoon characters, never real people.
 - **Live sources are read-only**: `--sources live` may read a landscape's CDM and Huron, never write to them.
+- **Never log a request URL, a search body or a record**: search URLs carry names, emails and BUIDs. So the search
+  asks Huron and CDM through its own clients (`src/search/live/`), not integration-huron-person's `ApiClientForJWT`,
+  `ReadPeople` or `BuCdmPersonDataSource`, which log URLs; `DataMapper` runs with the console off (it logs a record
+  it can't map). Errors name the parameter or the source and its status, never a value.
 - **Copied files name their source** in their first comment (pi-status, the fargate dashboard): keep it accurate.
 - **Never run `cdk deploy` without the user's go-ahead.**
 
@@ -22,12 +26,19 @@ the checks are in [README.md](README.md); read the section you need. Workspace-w
 - **The stack name stays within 25 characters** (`lib/StackName.ts`): the Shibboleth construct names a bucket
   `<stack name>-context-config-<account>-<region>`. `STACK_ID` is `person-lookup`, not the project name.
 - `context/*.json` is git-ignored but for `example.context.json` (placeholders: synth works, a deploy is refused).
+- **CDM answers a BUID it doesn't know with an empty record** of that `personid`: `holdsPerson()` in
+  `src/search/live/LiveSources.ts` treats it as not found.
+- **Huron's filter syntax is written in one place**, `src/search/HuronQuery.ts`: no parentheses, a filter's `and`/`or`
+  joins it to the next, `and` binds tighter. Build searches as and-groups and let it write and split them.
+- **The Huron stand-in** (`src/services/offline/OfflineSources.ts`) copies Huron's behavior as Phase 0 measured it;
+  when live Huron disagrees, fix the stand-in too.
 - Directory-specific gotchas: [scripts/CLAUDE.md](scripts/CLAUDE.md).
 
 ## Related projects
 
-- `../integration-huron-person`: CDM and Huron access (`ReadPeople`, `QueryBuilder`, `BuCdmPersonDataSource`,
-  `DataMapper`, `AuthToken`), installed as a packed `.tgz` from the S3 package registry.
+- `../integration-huron-person`: the config chain (`ConfigManager`), Huron's token exchange (`AuthToken`), the sync's
+  mapping (`DataMapper`, current terms) and Huron's types, installed as a packed `.tgz` from the S3 package registry.
+  Its request clients log URLs, so the search doesn't use them (Rules).
 - `../integration-huron-person-fargate/dashboard`: the sign-in, roles, audit and Person lookup this project borrows
   from; `../integration-huron-person-fargate/lib/Tagging.ts`, the BU tagging to copy for the CDK stack.
 - pi-status (github.com/whennemuth/pi-status): the local server, launcher and offline services were copied from it.

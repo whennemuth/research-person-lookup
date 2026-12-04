@@ -2,13 +2,14 @@
  * The UI Lambda's handler: the page and its /api routes, for signed-in users (behind CloudFront and the sign-in edge
  * functions when deployed; behind the local sign-in on the local server).
  *
- * A placeholder so far: it proves the sign-in, the claims check and the role lookup, and shows who is signed in, their
- * roles and which sources the search would ask. The showcase, tokens and administration tabs, the templates, origin
- * verification and the role gate replace it in later phases.
+ * A placeholder so far: it proves the sign-in, the claims check and the role lookup, shows who is signed in, their
+ * roles and which sources the search asks, and answers the showcase's search (POST /api/search). The showcase, tokens
+ * and administration tabs, the templates, origin verification and the role gate replace it in later phases.
  */
 import { Principal } from '../platform/authorization/Principal';
 import { LambdaFunctionUrlEvent, LambdaFunctionUrlResult } from '../platform/handlers/LambdaTypes';
 import { Authenticator } from '../platform/services/Authentication';
+import { SearchError } from '../search/SearchError';
 import { ServiceProvider } from '../services/ServiceProvider';
 import { SAMPLE_USERS } from '../services/offline/SampleUsers';
 
@@ -40,12 +41,45 @@ export const handler = async (event: LambdaFunctionUrlEvent): Promise<LambdaFunc
       sources: ServiceProvider.sources()
     });
   }
+  if (method === 'POST' && path === '/api/search') {
+    return search(event, roles);
+  }
   if (method === 'GET' && path === '/') {
     return html(200, homePage(principal, roles));
   }
   return path.startsWith('/api/')
     ? json(404, { error: 'NOT_FOUND', message: `No route ${method} ${path}` })
     : html(404, page('Not found', `<p>Nothing at ${escape(path)}.</p><p><a href="/">Back to the app</a></p>`));
+};
+
+/** Roles allowed a person's whole record (the person:full action); every role may search */
+const FULL_RECORD_ROLES = ['ApiUser', 'Admin'];
+
+/**
+ * The showcase's search: the JSON body's parameters, answered by the search core. Any role may search, and ApiUser and
+ * Admin see whole records (Phase 4's role gate takes this over). The body never reaches a log line.
+ */
+const search = async (event: LambdaFunctionUrlEvent, roles: string[]): Promise<LambdaFunctionUrlResult> => {
+  if (!roles.length) {
+    return json(403, { error: 'NO_ACCESS', message: 'You have no role in this service' });
+  }
+  let body: unknown;
+  try {
+    const raw = event.isBase64Encoded ? Buffer.from(event.body ?? '', 'base64').toString('utf8') : event.body;
+    body = JSON.parse(raw || '{}');
+  } catch {
+    return json(400, { error: 'INVALID_SEARCH', message: 'The search must be a JSON object of parameters' });
+  }
+  try {
+    const service = await ServiceProvider.getSearchService();
+    return json(200, await service.search(body, { fullRecords: roles.some(role => FULL_RECORD_ROLES.includes(role)) }));
+  } catch (error) {
+    if (error instanceof SearchError) {
+      return json(error.status, error.toBody());
+    }
+    console.error(`Search failed: ${error instanceof Error ? `${error.name}: ${error.message}` : 'unknown error'}`);
+    return json(500, { error: 'SEARCH_FAILED', message: 'The search failed' });
+  }
 };
 
 const homePage = (principal: Principal, roles: string[]): string => {

@@ -5,8 +5,8 @@ no person data: each search asks the systems of record (the BU CDM source API an
 web page behind Shibboleth sign-in offers a showcase search, API token issuance and administration of the service's
 users and roles.
 
-Status: the project skeleton and the local server. The search, the pages, the API and the AWS resources are still to
-come; until the CDK stack has resources, the app runs only locally.
+Status: the local server and the search core. The pages, the API and the AWS resources are still to come; until the
+CDK stack has resources, the app runs only locally.
 
 ## Run it locally
 
@@ -29,8 +29,13 @@ The local server needs nothing deployed and no AWS access:
   (`src/services/offline/SampleUsers.ts`) to switch between.
 - **In-memory stores** (`src/services/ServiceProvider.ts`): offline means `LOCAL_OFFLINE=true` and not in Lambda, and
   sample data refuses to load in Lambda.
-- **Sources**: `--sources sample` (the default) searches fictional people. `--sources live --landscape <name>` will
-  search a landscape's real CDM and Huron, read-only; it is refused until the search core is built.
+- **Sources**: `--sources sample` (the default) searches fictional people (`src/services/offline/SamplePeople.ts`).
+  `--sources live --landscape <name>` searches a landscape's real CDM and Huron, read-only, with its integration config
+  (`src/search/live/LiveConfig.ts`): the landscape's config secret (AWS credentials needed), or without AWS a
+  `config.json` named by `INTEGRATION_CONFIG_PATH` and the credentials in `DATATARGET_`/`DATASOURCE_` variables, in
+  `scripts/LocalLaunch.env`. The first live search reads Huron's units and roles (about 10 seconds).
+- **The search** answers `POST /api/search` (a JSON body of parameters) for any signed-in user with a role; ApiUser
+  and Admin also get a person's whole record. The page doesn't use it yet.
 
 Settings can also go in `scripts/LocalLaunch.env` (git-ignored; copy `LocalLaunch.env.example`); flags win over them.
 `.claude/launch.json` names the server (`research-person-lookup-dev`) for the Claude desktop app's preview pane.
@@ -48,6 +53,28 @@ npx cdk synth -c landscape=staging
 
 The stack is still empty.
 
+## The search
+
+`src/search/` decides which system to ask and how, with no Lambda or HTTP in it; both handlers will call it.
+
+- **A BUID** goes to CDM first (a found person is answered as the sync would map them, through integration-huron-
+  person's `DataMapper`), then to Huron by `sourceIdentifier`, then, if other parameters narrow it, rule 2.
+- **Anything else** is one Huron search, every parameter `and`-ed. `HuronQuery.ts` writes it in Huron's filter syntax
+  (no parentheses: and-groups joined by `or`, a unit distributed over its three unit fields and each role), and splits
+  it over several requests when one would pass the CDN's URL limit; a cursor then pages through them in turn.
+- **Responses**: one person as their display subset (plus the whole record for `fullRecords`), several as slim
+  records a page at a time, up to a ceiling of 2,000.
+- **Live sources never log a URL**: `src/search/live/` asks Huron and CDM through its own small clients, because
+  integration-huron-person's log every request URL, and search URLs carry names and emails.
+
+To try a search without the server (counts only, unless `LOOKUP_SEARCH_SHOW_PEOPLE=true`):
+
+```bash
+LOOKUP_SEARCH_REQUEST='{"lastName":"Bunny"}' npx tsx src/search/live/LiveSearch.ts
+```
+
+See `example-env.md` for its settings, live sources included.
+
 ## Check your work
 
 - `npm run build`: type-check (`tsc`, no output files).
@@ -62,6 +89,7 @@ The stack is still empty.
 | `bin/`, `lib/`, `context/` | The CDK app, the stack, the landscape contexts and their type (`IContext.ts`, over shibboleth-sp-at-edge's) |
 | `src/handlers/` | The UI and API Lambda handlers |
 | `src/platform/` | Pieces copied from pi-status (themselves mostly from the fargate dashboard), each naming its source in its first comment: claims verification, the principal, authentication, Lambda event types, the local server |
-| `src/services/` | `ServiceProvider` and the offline sample data |
+| `src/search/` | The search core: parameters, rules, Huron's filter syntax, responses; `live/` asks the real CDM and Huron |
+| `src/services/` | `ServiceProvider`, and in `offline/` the sample users, people, units and roles and the stand-in sources |
 | `scripts/` | The local launcher, its options and the local sign-in |
 | `test/` | Jest tests |

@@ -9,7 +9,8 @@
  *                                the sample roles (bugs: Admin)
  *   --port <number>              default PORT, else 3000
  *   --sources <sample|live>      who the search asks: the sample people (default, no AWS access), or a landscape's
- *                                real CDM and Huron (read-only; needs --landscape and AWS credentials)
+ *                                real CDM and Huron (read-only; needs --landscape, and AWS credentials or
+ *                                INTEGRATION_CONFIG_PATH: src/search/live/LiveConfig.ts)
  *   --landscape <name>           the landscape --sources live asks
  *
  * Every store (access, tokens, rate, audit, orgs, roles) is in memory either way.

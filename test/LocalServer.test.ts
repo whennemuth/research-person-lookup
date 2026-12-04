@@ -126,6 +126,31 @@ describe('the local server\'s handlers', () => {
     expect(result.statusCode).toBe(501);
   });
 
+  const searchAs = async (user: string, body: string) => {
+    setEnvironment({ USER_PRINCIPAL: user });
+    const { ui, signIn } = load({ USER_PRINCIPAL: user });
+    const request = { ...event('POST', '/api/search'), body };
+    signIn.decorate(request);
+    const result = await ui.handler(request);
+    return { status: result.statusCode, body: JSON.parse(result.body!) };
+  };
+
+  it('searches the sample people for any role, with whole records for ApiUser and Admin', async () => {
+    const buid = JSON.stringify({ sourceIdentifier: 'U90000005' });
+    const searcher = await searchAs('daffy', buid);
+    expect(searcher.status).toBe(200);
+    expect(searcher.body).toMatchObject({ source: 'huron', display: { firstName: 'Lola', personType: 'student' } });
+    expect(searcher.body.person).toBeUndefined();
+    expect((await searchAs('porky', buid)).body.person).toMatchObject({ hrn: 'hrn:hrs:persons:sample-5' });
+    expect((await searchAs('bugs', JSON.stringify({ lastName: 'Bunny' }))).body).toMatchObject({ total: 4, truncated: false });
+  });
+
+  it('refuses a search from a user without a role, a body that isn\'t JSON, and a bad search', async () => {
+    expect((await searchAs('elmer', '{"lastName":"Bunny"}')).status).toBe(403);
+    expect(await searchAs('bugs', 'lastName=Bunny')).toMatchObject({ status: 400, body: { error: 'INVALID_SEARCH' } });
+    expect(await searchAs('bugs', '{"orgName":"Research Office"}')).toMatchObject({ status: 400, body: { error: 'AMBIGUOUS_ORG' } });
+  });
+
   it('never serves sample role assignments in Lambda', async () => {
     setEnvironment({ AWS_LAMBDA_FUNCTION_NAME: 'person-lookup-ui' });
     const { ui, signIn } = load();
