@@ -1,0 +1,42 @@
+{
+  "STACK_ID": "person-lookup",
+  "ACCOUNT": "123456789012",
+  "REGION": "us-east-2",
+  "TAGS": {
+    "Service": "research-administration",
+    "Function": "person-lookup",
+    "Landscape": "example"
+  },
+  "DNS": {
+    "hostedZone": "person.huron.cssnprd.warhen.work",
+    "certificateARN": "arn:aws:acm:us-east-1:123456789012:certificate/00000000-0000-0000-0000-000000000000"
+  },
+  "ORIGIN": {
+    "originType": "function-url",
+    "httpsPort": 443,
+    "subdomain": "example.lookup.person.huron.cssnprd.warhen.work",
+    "appAuthorization": true
+  },
+  "APP_LOGIN_HEADER": "SHIB-HANDLER",
+  "APP_LOGOUT_HEADER": "SHIB-IDP-LOGOUT",
+  "SHIBBOLETH": {
+    "entityId": "https://*.example.edu/shibboleth",
+    "idpCert": "PLACEHOLDER-IDP-CERTIFICATE",
+    "entryPoint": "https://idp.example.edu/idp/profile/SAML2/Redirect/SSO",
+    "logoutUrl": "https://idp.example.edu/idp/profile/Logout",
+    "secret": {
+      "secretArn": "arn:aws:secretsmanager:us-east-2:123456789012:secret:example-shibboleth-keys",
+      "refreshInterval": "3600",
+      "samlPrivateKeySecretFld": "samlPrivateKey",
+      "samlCertSecretFld": "samlCert",
+      "jwtPrivateKeySecretFld": "jwtPrivateKey",
+      "jwtPublicKeySecretFld": "jwtPublicKey"
+    }
+  },
+  "RATE_LIMIT": {
+    "requestsPerMinute": 60
+  },
+  "API_AUTH": {
+    "jwtLifetimeMinutes": 60
+  }
+}

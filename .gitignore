@@ -1,0 +1,16 @@
+*.js
+!jest.config.js
+*.d.ts
+node_modules
+
+# CDK asset staging directory
+.cdk.staging
+cdk.out
+
+# Context files hold real ARNs and settings; only the placeholder example is committed
+context/*.json
+!context/example.context.json
+
+# Local launcher settings and harness variables
+scripts/LocalLaunch.env
+.env

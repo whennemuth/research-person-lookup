@@ -1,0 +1,35 @@
+{
+  "name": "research-person-lookup",
+  "version": "0.1.0",
+  "scripts": {
+    "build": "tsc",
+    "watch": "tsc -w",
+    "test": "jest",
+    "dev": "tsx scripts/LocalLaunch.ts",
+    "dev:watch": "tsx watch --clear-screen=false scripts/LocalLaunch.ts",
+    "cdk": "cdk"
+  },
+  "devDependencies": {
+    "@types/express": "^4.17.25",
+    "@types/jest": "^30",
+    "@types/mustache": "^4.2.6",
+    "@types/node": "^24.10.1",
+    "aws-cdk": "^2.1149.0",
+    "dotenv": "^17.4.2",
+    "express": "^4.22.3",
+    "jest": "^30",
+    "ts-jest": "^29",
+    "ts-node": "^10.9.2",
+    "tsx": "^4.23.15",
+    "typescript": "~5.9.3"
+  },
+  "dependencies": {
+    "aws-cdk-lib": "^2.260.0",
+    "constructs": "^10.5.0",
+    "integration-huron-person": "https://simple-npm-package-bucket.s3.us-east-1.amazonaws.com/dynamodb/integration-huron-person-1.1.0.tgz",
+    "mustache": "^4.2.0",
+    "shibboleth-sp": "https://simple-npm-package-bucket.s3.us-east-1.amazonaws.com/shibboleth-sp/shibboleth-sp-1.3.0.tgz",
+    "shibboleth-sp-at-edge": "https://simple-npm-package-bucket.s3.us-east-1.amazonaws.com/shibboleth-sp-at-edge/shibboleth-sp-at-edge-2.2.0.tgz"
+  },
+  "private": true
+}
