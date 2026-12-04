@@ -19,7 +19,9 @@
 import { existsSync, readFileSync } from 'fs';
 import { join } from 'path';
 import { parse } from 'dotenv';
+import { exitWithLauncher } from './LauncherWatch';
 import { LocalLaunchOptions } from './LocalLaunchOptions';
+import { replaceStaleServer } from './StaleServer';
 
 export const ENV_FILE = join(__dirname, 'LocalLaunch.env');
 
@@ -48,9 +50,11 @@ const startServer = (): void => {
   const roles = process.env.USER_ROLES ?? (sample ? `${sample.roles.join(',') || 'none'} (sample roles)` : 'none');
   console.log(`Local sign-in: every page request is signed in as ${localSignIn.userName}, with role(s) ${roles}`);
   startLocalServer({ requestDecorator: localSignIn });
+  // Stopping npm run dev from outside may stop only its top process; the server then stops itself (LauncherWatch.ts)
+  void exitWithLauncher();
 };
 
-export const launch = (args: string[]): void => {
+export const launch = async (args: string[]): Promise<void> => {
   const options = new LocalLaunchOptions(readSettings(), args);
   if (options.sources === 'live' && !LIVE_SOURCES_AVAILABLE) {
     throw new Error('--sources live is not available yet: it arrives with the search core. Use --sources sample (the default).');
@@ -61,14 +65,17 @@ export const launch = (args: string[]): void => {
   console.log(options.sources === 'live'
     ? `Local launch: in-memory stores; LIVE sources: the ${options.landscape} landscape's CDM and Huron (read-only)`
     : 'Local launch: in-memory stores and sample sources (no AWS access)');
+  // An earlier copy of this server left running (stopped from outside, on Windows) gives up the port (StaleServer.ts)
+  const port = process.env.PORT || '3000';
+  if (await replaceStaleServer(port) === 'still-running') {
+    throw new Error(`The earlier local server on port ${port} didn't stop. Stop it, or start this one on another port: npm run dev -- --port <number>`);
+  }
   startServer();
 };
 
 if (require.main === module) {
-  try {
-    launch(process.argv.slice(2));
-  } catch (error) {
+  launch(process.argv.slice(2)).catch(error => {
     console.error(error instanceof Error ? error.message : error);
     process.exit(1);
-  }
+  });
 }

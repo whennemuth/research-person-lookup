@@ -31,6 +31,11 @@ The local server needs nothing deployed and no AWS access:
   sample data refuses to load in Lambda.
 - **Sources**: `--sources sample` (the default) searches fictional people. `--sources live --landscape <name>` will
   search a landscape's real CDM and Huron, read-only; it is refused until the search core is built.
+- **No leftover servers**: on Windows, stopping `npm run dev` from outside (a backgrounded task, a closed terminal)
+  can stop only the top of its process chain and leave the server on the port. The server stops itself when it sees
+  a process above it go (`scripts/LauncherWatch.ts`), and a new launch stops an earlier copy of this app that still
+  answers `/local/server-info` on the port, then takes the port (`scripts/StaleServer.ts`). Another program on the
+  port is never stopped: the launch says so and exits.
 
 Settings can also go in `scripts/LocalLaunch.env` (git-ignored; copy `LocalLaunch.env.example`); flags win over them.
 `.claude/launch.json` names the server (`research-person-lookup-dev`) for the Claude desktop app's preview pane.

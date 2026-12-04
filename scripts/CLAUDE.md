@@ -7,5 +7,8 @@
 - **`LocalSignIn.ts` (copied)** signs every page request in as the local user with a JWT made as `shibboleth-sp`'s
   `JwtTools` makes it, answers `/logout`, and switches between the sample users (`/local/switch-user?user=`).
   A sample user signs in with their sample claims; `USER_*` settings win over them.
-- **Port 3000 held after a stop:** on Windows, stopping `npm run dev` can leave `node` listening. Stop every `node.exe`
-  whose command line contains `LocalLaunch.ts`, then confirm the port is free.
+- **Stopping `npm run dev` never needs a manual kill**, though on Windows a stop from outside can leave the server
+  running: `LauncherWatch.ts` stops it when a process above it goes, and `StaleServer.ts` has the next launch stop
+  an earlier copy of this app (it answers `/local/server-info`, `src/platform/local/ServerInfo.ts`) and take the
+  port. Under a backgrounded Git Bash task the stopped process has already left the server's ancestry, so only the
+  next launch clears it. Killing just the server lets tsx, cmd and npm exit with it.
