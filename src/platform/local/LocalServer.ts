@@ -13,7 +13,6 @@ import express from 'express';
 import { handler as apiHandler } from '../../handlers/ApiHandler';
 import { handler as uiHandler } from '../../handlers/UiHandler';
 import { LambdaFunctionUrlEvent, LambdaFunctionUrlResult } from '../handlers/LambdaTypes';
-import { LOCAL_SERVER_APP, SERVER_INFO_PATH, ServerInfo } from './ServerInfo';
 
 /** A response the local server sends itself, without a Lambda handler */
 export type LocalResponse = {
@@ -84,14 +83,6 @@ function transformRequest(req: express.Request): LambdaFunctionUrlEvent {
   };
 }
 
-const startedAt = new Date().toISOString();
-
-// Which app and process this is, for a later launch that finds the port held (scripts/StaleServer.ts)
-app.get(SERVER_INFO_PATH, (_req, res) => {
-  const info: ServerInfo = { app: LOCAL_SERVER_APP, pid: process.pid, startedAt };
-  res.json(info);
-});
-
 // Every request goes to one of the Lambda handlers, as its Function URL sends it
 app.all('*', async (req, res) => {
   try {
@@ -139,8 +130,8 @@ export const startLocalServer = async (options: { requestDecorator?: LocalReques
   });
   server.on('error', (error: NodeJS.ErrnoException) => {
     if (error.code === 'EADDRINUSE') {
-      console.error(`Port ${port} is in use by another program (not an earlier copy of this server, which the launcher ` +
-        'would have stopped). Stop that program, or start this one on another port: npm run dev -- --port <number>');
+      console.error(`Port ${port} is in use, perhaps by an earlier local server still running. Stop that program, or ` +
+        'start this one on another port: npm run dev -- --port <number>');
       process.exit(1);
     }
     throw error;
