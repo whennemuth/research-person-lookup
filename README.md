@@ -5,8 +5,9 @@ no person data: each search asks the systems of record (the BU CDM source API an
 web page behind Shibboleth sign-in offers a showcase search, API token issuance and administration of the service's
 users and roles.
 
-Status: the local server and the search core. The pages, the API and the AWS resources are still to come; until the
-CDK stack has resources, the app runs only locally.
+Status: the local server, the search core, the unit and role tables, and the page with its roles and administration.
+The showcase's search form, the API tokens, the API and the AWS resources are still to come; until the CDK stack has
+resources, the app runs only locally.
 
 ## Run it locally
 
@@ -37,8 +38,11 @@ The local server needs nothing deployed and no AWS access:
 - **Units and roles**: the in-memory org and role tables are filled on first use by a refresh from the sample lists,
   or with live sources from the landscape's Huron (about 10 seconds, once per server start). `GET /api/orgs` and
   `GET /api/roles` serve them as picklists, with an ETag.
-- **The search** answers `POST /api/search` (a JSON body of parameters) for any signed-in user with a role; ApiUser
-  and Admin also get a person's whole record. The page doesn't use it yet.
+- **The page** (`templates/`) shows each role its tabs: Search for every role, API tokens for ApiUser and Admin,
+  Administration (who holds which roles) for Admin; a user without a role gets the no-access page. Its template,
+  styles and script are read from `templates/` on each page load, so an edit needs only a reload.
+- **The search** answers `POST /api/search` (a JSON body of parameters); ApiUser and Admin also get a person's whole
+  record. The page's search form isn't built yet.
 
 Settings can also go in `scripts/LocalLaunch.env` (git-ignored; copy `LocalLaunch.env.example`); flags win over them.
 `.claude/launch.json` names the server (`research-person-lookup-dev`) for the Claude desktop app's preview pane.
@@ -91,9 +95,33 @@ LOOKUP_SEARCH_REQUEST='{"lastName":"Bunny"}' npx tsx src/search/live/LiveSearch.
 
 See `example-env.md` for its settings, live sources included.
 
+## Roles and routes
+
+Every UI request passes origin verification (deployed: it came through CloudFront), the sign-in, and one gate
+(`src/authorization/Gate.ts`), which refuses by default: every `/api` route but `/api/me` needs an action, granted by
+one of the person's roles (`src/authorization/Roles.ts`), and an `/api` route without a mapping is closed to everyone.
+
+| Role | Can |
+|---|---|
+| `Searcher` | search (`people:search`) and read the picklists (`lists:read`) |
+| `ApiUser` | also see a person's whole record (`person:full`) and manage their own API tokens (`tokens:own`) |
+| `Admin` | also manage anyone's tokens (`tokens:all`), assign roles (`access:admin`), read the audit trail (`audit:read`) |
+
+| Route | Needs |
+|---|---|
+| `GET /` | a sign-in: the page, or the no-access page |
+| `GET /api/me` | a sign-in: who is asking, their roles and actions |
+| `POST /api/search` | `people:search` |
+| `GET /api/orgs`, `GET /api/roles` | `lists:read` |
+| `GET /api/access`, `GET` / `PUT` / `DELETE /api/access/{person}` | `access:admin`: who holds which roles; a change that would leave no Admin is refused `409 LAST_ADMIN` |
+
+Who holds which role is in the access table (`src/authorization/AccessStore.ts`; in memory locally, seeded with the
+sample users' roles). The no-access page names `ACCESS_CONTACT` as whom to ask, or else the service's Admins.
+
 ## Check your work
 
-- `npm run build`: type-check (`tsc`, no output files).
+- `npm run build`: write the page's constants from `templates/` (`npm run build:templates`), then type-check (`tsc`,
+  no output files). A test fails when the constants are out of date.
 - `npm test`: the Jest tests.
 - `npx cdk synth`: synthesize the stack.
 - `npx cdk deploy` changes a real AWS account: never without the go-ahead.
@@ -103,10 +131,13 @@ See `example-env.md` for its settings, live sources included.
 | Path | What |
 |---|---|
 | `bin/`, `lib/`, `context/` | The CDK app, the stack, the landscape contexts and their type (`IContext.ts`, over shibboleth-sp-at-edge's) |
-| `src/handlers/` | The UI and API Lambda handlers |
+| `src/authorization/` | The roles and actions, the gate, the access table |
+| `src/handlers/` | The UI and API Lambda handlers, and the administration routes |
 | `src/platform/` | Pieces copied from pi-status (themselves mostly from the fargate dashboard), each naming its source in its first comment: claims verification, the principal, authentication, Lambda event types, the local server |
 | `src/lists/` | The org and role tables (in memory and DynamoDB) and their refresh |
 | `src/search/` | The search core: parameters, rules, Huron's filter syntax, responses; `live/` asks the real CDM and Huron |
 | `src/services/` | `ServiceProvider`, and in `offline/` the sample users, people, units and roles and the stand-in sources |
-| `scripts/` | The local launcher, its options and the local sign-in |
+| `src/templates/` | The template service, and the constants `npm run build:templates` writes |
+| `templates/` | The page: its Mustache template, styles and script |
+| `scripts/` | The local launcher, its options, the local sign-in, and the template build |
 | `test/` | Jest tests |

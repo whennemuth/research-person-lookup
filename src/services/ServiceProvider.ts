@@ -6,10 +6,13 @@
  * nothing needs AWS. Who the search asks is separate (LOOKUP_SOURCES): the sample people, or with `live` a landscape's
  * real CDM and Huron. Deployed, the DynamoDB-backed stores and the real sources are used.
  *
- * So far: the search (src/search/, its sources sample or live), the org and role tables (src/lists/) and the role
- * lookup (offline only). Each store joins as its phase adds it, with an interface, an in-memory implementation and a
- * DynamoDB one.
+ * So far: the search (src/search/, its sources sample or live), the org and role tables (src/lists/), the access
+ * table (src/authorization/) and the page's templates. Each store joins as its phase adds it, with an interface, an
+ * in-memory implementation and a DynamoDB one.
  */
+import { AccessStore, DynamoDbAccessStore, InMemoryAccessStore } from '../authorization/AccessStore';
+import { Gate } from '../authorization/Gate';
+import { ROLES } from '../authorization/Roles';
 import { ListStores, StoredListSource, dynamoDbListStores, inMemoryListStores } from '../lists/ListStores';
 import { refreshLists } from '../lists/Refresh';
 import { once } from '../platform/Once';
@@ -17,6 +20,7 @@ import { isRunningInLambda } from '../platform/Utils';
 import { ListSource, Lists } from '../search/Lists';
 import { CdmDisplayMapper } from '../search/Records';
 import { SearchService } from '../search/SearchService';
+import { TemplateService } from '../templates/TemplateService';
 import { InMemoryCdmSource, InMemoryHuronSource, StaticListSource } from './offline/OfflineSources';
 import {
   SAMPLE_CDM_RECORDS, SAMPLE_HURON_PEOPLE, SAMPLE_IDP_NAME, SAMPLE_ORGS, SAMPLE_ROLES
@@ -32,21 +36,10 @@ export type Sources = 'sample' | 'live';
 /** How long a Lambda keeps the units and roles it read before reading the tables again (they are refreshed daily) */
 export const LIST_MAX_AGE_MS = 60 * 60 * 1000;
 
-/** Who holds which of the service's roles. Replaced by the role assignment store when the access table arrives */
-export interface RoleLookup {
-  rolesOf(buPrincipal: string): Promise<string[]>;
-}
-
-export class InMemoryRoleLookup implements RoleLookup {
-  constructor(private readonly assignments: { [buPrincipal: string]: string[] }) {}
-
-  async rolesOf(buPrincipal: string): Promise<string[]> {
-    return [...(this.assignments[buPrincipal.trim().toLowerCase()] ?? [])];
-  }
-}
-
 export class ServiceProvider {
-  private static roleLookup?: RoleLookup;
+  private static accessStore?: AccessStore;
+  private static gate?: Gate;
+  private static templates?: TemplateService;
   private static searchService?: Promise<SearchService>;
   private static listStores?: ListStores;
   private static lists?: Lists;
@@ -68,10 +61,22 @@ export class ServiceProvider {
     return process.env.LANDSCAPE || LOCAL_LANDSCAPE;
   }
 
-  /** Who holds which roles: offline, the sample users' roles, and the local user's USER_ROLES */
-  static getRoleLookup(): RoleLookup {
-    this.requireOffline('The role assignments');
-    return this.roleLookup ??= new InMemoryRoleLookup(this.offlineRoleSeed());
+  /**
+   * Who holds which roles: offline, in memory, seeded with the sample users' roles and the local user's USER_ROLES;
+   * else the access table ACCESS_TABLE names
+   */
+  static getAccessStore(): AccessStore {
+    return this.accessStore ??= this.isOffline() ? new InMemoryAccessStore(this.offlineRoleSeed()) : DynamoDbAccessStore.fromEnvironment();
+  }
+
+  /** The gate every UI request passes, over the access store */
+  static getGate(): Gate {
+    return this.gate ??= new Gate(this.getAccessStore(), ROLES.map(role => role.name));
+  }
+
+  /** The page's templates: read from templates/ on each render offline, else the generated constants */
+  static getTemplates(): TemplateService {
+    return this.templates ??= new TemplateService(this.isOffline());
   }
 
   /** The org and role tables: in memory offline, else the DynamoDB tables ORGS_TABLE and ROLES_TABLE name */
@@ -142,7 +147,9 @@ export class ServiceProvider {
 
   /** Forget every service made, so the next call makes it again from the environment (tests) */
   static reset(): void {
-    this.roleLookup = undefined;
+    this.accessStore = undefined;
+    this.gate = undefined;
+    this.templates = undefined;
     this.searchService = undefined;
     this.listStores = undefined;
     this.lists = undefined;

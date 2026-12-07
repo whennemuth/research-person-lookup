@@ -2,7 +2,8 @@
   "name": "research-person-lookup",
   "version": "0.1.0",
   "scripts": {
-    "build": "tsc",
+    "build": "npm run build:templates && tsc",
+    "build:templates": "tsx scripts/BuildTemplates.ts",
     "watch": "tsc -w",
     "test": "jest",
     "dev": "tsx scripts/LocalLaunch.ts",

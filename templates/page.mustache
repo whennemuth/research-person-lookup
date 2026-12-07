@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Research person lookup</title>
+  <style>{{{css}}}</style>
+</head>
+<body>
+  <header class="bar">
+    <h1>Research person lookup</h1>
+    <p>
+      Signed in as <strong data-principal="{{principal}}">{{name}}</strong>
+      {{#roles.length}}&middot; {{rolesText}}{{/roles.length}}
+      &middot; landscape <strong>{{landscape}}</strong>
+      &middot; sources: {{#live}}<strong class="live">live</strong>: the {{landscape}} landscape's CDM and Huron{{/live}}{{^live}}<strong>sample</strong>: fictional people, no AWS access{{/live}}
+      &middot; <a href="/logout">Sign out</a>
+    </p>
+  </header>
+
+  <main>
+    {{#noAccess}}
+    <section class="notice">
+      <h2>You have no access to this service</h2>
+      <p>Your sign-in worked, but you hold no role here. Ask {{contact}} to give you one.</p>
+    </section>
+    {{/noAccess}}
+
+    {{^noAccess}}
+    <nav class="tabs" role="tablist">
+      {{#tabs}}<button type="button" role="tab" data-tab="{{id}}">{{label}}</button>{{/tabs}}
+    </nav>
+
+    {{#showcase}}
+    <section class="tab" id="tab-showcase" role="tabpanel">
+      <h2>Search for people</h2>
+      <p>The search form isn't built yet. The search answers <code>POST /api/search</code> with a JSON body of
+        parameters, and the picklists are at <code>GET /api/orgs</code> and <code>GET /api/roles</code>.</p>
+      {{#fullRecords}}<p>Your roles let you see a person's whole record.</p>{{/fullRecords}}
+    </section>
+    {{/showcase}}
+
+    {{#tokens}}
+    <section class="tab" id="tab-tokens" role="tabpanel">
+      <h2>API tokens</h2>
+      <p>Issuing and revoking API tokens isn't built yet.</p>
+    </section>
+    {{/tokens}}
+
+    {{#admin}}
+    <section class="tab" id="tab-admin" role="tabpanel">
+      <h2>Who holds which roles</h2>
+      <table class="assignments">
+        <thead><tr><th>Person</th><th>Roles</th><th>Last changed by</th><th>When</th><th></th></tr></thead>
+        <tbody id="assignments"><tr><td colspan="5">Loading&hellip;</td></tr></tbody>
+      </table>
+
+      <h2>Give a person roles</h2>
+      <form id="assign">
+        <label>Person <input name="principal" autocomplete="off" placeholder="buPrincipal or id@bu.edu" required></label>
+        <fieldset id="role-choices"><legend>Roles</legend></fieldset>
+        <p class="hint">Saving replaces the person's roles; none removes them. A role another chosen role covers is dropped.</p>
+        <button type="submit">Save</button>
+      </form>
+      <p id="assign-result" role="status"></p>
+    </section>
+    {{/admin}}
+    {{/noAccess}}
+
+    {{#switcher.length}}
+    <section class="local">
+      <h2>Sign in as a sample user (local only)</h2>
+      <ul>
+        {{#switcher}}<li><a href="{{href}}">{{name}}</a> ({{principal}}, {{about}})</li>{{/switcher}}
+      </ul>
+    </section>
+    {{/switcher.length}}
+  </main>
+
+  <script type="application/json" id="page-data">{{{pageData}}}</script>
+  <script>{{{js}}}</script>
+</body>
+</html>

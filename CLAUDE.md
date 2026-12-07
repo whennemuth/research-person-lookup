@@ -34,6 +34,11 @@ the checks are in [README.md](README.md); read the section you need. Workspace-w
   can't empty the picklists; a real reorganization that large is run by hand with a higher `maxDeleteShare`.
 - **The Huron stand-in** (`src/services/offline/OfflineSources.ts`) copies Huron's behavior as Phase 0 measured it;
   when live Huron disagrees, fix the stand-in too.
+- **The page's script and styles lose only whole-line comments** when inlined (`src/templates/Compact.ts`): a `//`
+  after code stays, unlike the dashboard's minifier. Run `npm run build` after changing `templates/`; a test fails
+  while `src/templates/TemplateConstants.ts` is out of date. `templates/*.js` is un-ignored in `.gitignore` (the repo
+  ignores `*.js` as compiled output).
+- **Every `/api` route needs a mapping in `src/authorization/Gate.ts`**: an unmapped one is refused for everyone.
 - Directory-specific gotchas: [scripts/CLAUDE.md](scripts/CLAUDE.md).
 
 ## Related projects

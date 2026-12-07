@@ -14,3 +14,6 @@ context/*.json
 # Local launcher settings and harness variables
 scripts/LocalLaunch.env
 .env
+
+# Page scripts in templates/ are source, not compiled output
+!templates/*.js
