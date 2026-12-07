@@ -8,7 +8,8 @@
     "test": "jest",
     "dev": "tsx scripts/LocalLaunch.ts",
     "dev:watch": "tsx watch --clear-screen=false scripts/LocalLaunch.ts",
-    "cdk": "cdk"
+    "cdk": "cdk",
+    "synth": "npm run build:templates && cdk synth"
   },
   "devDependencies": {
     "@types/express": "^4.17.25",
@@ -26,6 +27,7 @@
   },
   "dependencies": {
     "@aws-sdk/client-dynamodb": "^3.1184.0",
+    "@aws-sdk/client-secrets-manager": "^3.1184.0",
     "@aws-sdk/lib-dynamodb": "^3.1184.0",
     "aws-cdk-lib": "^2.260.0",
     "constructs": "^10.5.0",

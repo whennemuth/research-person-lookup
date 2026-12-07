@@ -1,0 +1,99 @@
+# Deploying a landscape
+
+One stack per landscape, `person-lookup-<landscape>` (`lib/PersonLookupStack.ts`), plus the us-east-1 edge-lambda
+stack the Shibboleth construct adds (`lib/SignIn.ts`). Use `AWS_PROFILE=infnprd` for every command here.
+
+## What the stack makes
+
+| Piece | What |
+|---|---|
+| Tables | `<stack>-orgs`, `-roles`, `-access`, `-tokens` (`owner-index`), `-rate` (TTL), `-audit` (`actor-index`, TTL). Destroyed with the stack. |
+| UI Lambda `<stack>-ui` | The page and its `/api` routes, on a Function URL only CloudFront may use (origin verification), behind CloudFront and the Shibboleth edge functions at `ORIGIN.subdomain`. |
+| API Lambda `<stack>-api` | The token exchange and `/api/v1/*` on its own Function URL (HTTPS, AWS's certificate), no CloudFront, reserved concurrency (`LAMBDA.api.reservedConcurrency`, default 10). Its URL is the stack output `ApiUrl` and the SSM parameter `/person-lookup/<landscape>/api-url`. |
+| Refresh Lambda `<stack>-refresh` | Rewrites the org and role tables from Huron: daily (`REFRESH.schedule`, default `cron(0 9 * * ? *)`, UTC) and once after the stack is first created (asynchronously: a failure shows in its log, not as a failed deploy). |
+
+## How configuration reaches the Lambdas
+
+The context (`context/<landscape>.context.json`, typed by `context/IContext.ts`) holds every setting. Settings that
+aren't secret become the Lambdas' environment variables. Secrets are **named** in the context, never copied: CDK
+grants the Lambdas read access and passes the names, and each Lambda reads them on its first request.
+
+| Secret | Owner | What | Context |
+|---|---|---|---|
+| The integration config secret | The fargate stack | CDM's and Huron's endpoints and the integration's credentials: a `Config` | `INTEGRATION_CONFIG.secret` (a name or complete ARN; default `huron-person-fargate-processor/integration/_config/<landscape>`) |
+| The service's own secret | This service, made by a harness before the first deploy; outlives the stack | `apiJwtPrivateKey`, `apiJwtKid`, `auditHmacKey`, and optionally `huronPersonConfig`: a `Partial<Config>` laid over the integration config (the service's own credentials) | `SERVICE_SECRET.secretName` (default `person-lookup/<landscape>/service`) |
+| The Shibboleth secret | Shared with the fargate dashboard | The SAML and JWT keys the edge functions use. Only its JWT **public** key is read, at synth, for the UI Lambda. | `SHIBBOLETH.secret.secretArn` |
+
+So the config chain for the search is: the service's own credentials, then the integration config secret
+(`src/search/live/LiveConfig.ts`). Rotating a token in either secret takes effect at each Lambda's next cold start,
+with no redeploy. No secret value reaches a template or `cdk.out`.
+
+## Before the first deploy
+
+1. **The certificate** (once, for every landscape): an ACM certificate in **us-east-1** for
+   `lookup.person.huron.cssnprd.warhen.work` and `*.lookup.person.huron.cssnprd.warhen.work`, validated by DNS in the
+   `cssnprd.warhen.work` hosted zone. The dashboard's certificate doesn't cover these hosts (a wildcard covers one
+   label). Its ARN goes in each context's `DNS.certificateARN`.
+2. **The context**: copy `context/example.context.json` to `context/<landscape>.context.json` and set the real
+   values: the account, `TAGS.Landscape`, `ORIGIN.subdomain` (`<landscape>.lookup.person.huron.cssnprd.warhen.work`),
+   `DNS`, and `SHIBBOLETH` (the dashboard's settings and secret can be reused; this app's cookie,
+   `person-lookup-auth`, keeps the two sign-ins apart). Leave out `INTEGRATION_CONFIG` and `SERVICE_SECRET` to use the
+   default names.
+3. **The service's secret**, with the `LOOKUP_SERVICE_SECRET` harness (`src/services/ServiceSecret.ts`), in `.env`:
+
+   ```env
+   LOOKUP_SERVICE_SECRET_TASK=create
+   LOOKUP_SERVICE_SECRET_LANDSCAPE=preview
+   ```
+
+   ```bash
+   npx tsx src/services/ServiceSecret.ts
+   ```
+
+   It makes the signing key pair and the audit key, and refuses to replace a secret that exists (a new audit key
+   would make new masks incomparable with old ones). `TASK=read` shows which fields are set, never their values.
+   `TASK=set-config` with `LOOKUP_SERVICE_SECRET_CONFIG` (JSON, or a JSON file's path) sets the service's own
+   credentials once it has them, for example a read-only Huron user:
+   `{"dataTarget":{"endpointConfig":{"loginUserId":"...","externalToken":"..."}}}`.
+
+## Synth, diff and deploy
+
+```bash
+npm run build                                       # the page's constants and a type-check
+npx cdk synth -c landscape=preview                  # needs AWS: checks the secrets, the zone and the certificate
+npx cdk diff -c landscape=preview
+npx cdk deploy --all -c landscape=preview           # the landscape's stack and its edge-lambda stack
+```
+
+A synth of a landscape fails, before CloudFormation is asked anything, when the service's secret is missing or lacks
+a key, or the integration config secret is missing or has no `dataSource` or `dataTarget` (`lib/SecretChecks.ts`).
+Each deploy rotates the origin verification value, so page requests may briefly get 403 just after one.
+
+## After the first deploy
+
+1. **The first Admin**, with the `LOOKUP_ACCESS` harness (`src/authorization/AccessStore.ts`):
+
+   ```env
+   LOOKUP_ACCESS_TASK=set
+   LOOKUP_ACCESS_LANDSCAPE=preview
+   LOOKUP_ACCESS_PRINCIPAL=<your buPrincipal>
+   LOOKUP_ACCESS_ROLES=Admin
+   ```
+
+   ```bash
+   npx tsx src/authorization/AccessStore.ts
+   ```
+
+   It is also the way back in should the service lose every Admin (it doesn't apply the page's last-Admin rule).
+2. **Sign in** at `https://<landscape>.lookup.person.huron.cssnprd.warhen.work/`. Whether the IdP accepts the new
+   host's assertion consumer URL is known only now.
+3. **Check it** as the local server was checked: a search by BUID and by name, the picklists (filled by the first
+   refresh; its log is `/aws/lambda/<stack>-refresh`), a token issued and exchanged against the `ApiUrl`, the audit
+   trail.
+
+## Teardown
+
+`npx cdk destroy --all -c landscape=<landscape>` deletes the tables, so the role assignments, the API tokens and the
+audit trail with them; after a redeploy the first Admin is seeded again and clients need new tokens. The service's
+secret is left, so the audit key carries over. The edge-lambda stack's replicated functions can take a while to be
+deletable after the distribution goes.

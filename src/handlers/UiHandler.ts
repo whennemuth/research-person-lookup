@@ -55,6 +55,14 @@ export const handler = async (event: LambdaFunctionUrlEvent): Promise<LambdaFunc
       : html(401, '<!doctype html><title>Not signed in</title><p>Your sign-in could not be verified. Reload the page to sign in again.</p>');
   }
 
+  try {
+    await ServiceProvider.load();
+  } catch (error) {
+    console.error(`The service secret could not be read: ${describe(error)}`);
+    return path.startsWith('/api/')
+      ? json(500, { error: 'FAILED', message: 'The service is not configured' })
+      : html(500, '<!doctype html><title>Something went wrong</title><p>Something went wrong. Try again in a moment.</p>');
+  }
   const response = await answer(event, method, path, principal);
   await audit(event, method, path, principal.buPrincipal!, response);
   return response;

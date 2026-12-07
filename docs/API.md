@@ -16,7 +16,8 @@ data: each search asks the systems of record (the BU source, CDM, and Huron) as 
    page's search only.)
 2. **The API's URL.** The web page's **API tokens** tab shows it. It is the API Lambda's own Function URL
    (`https://<id>.lambda-url.<region>.on.aws`), which changes only if the function is replaced. Each landscape has its
-   own.
+   own. A program with AWS access to the account can also read it from the SSM parameter
+   `/person-lookup/<landscape>/api-url`.
 3. **An API token.** Issue one on the API tokens tab, with a label saying what it's for and, if you like, an expiry
    date. The token (`rpl_<tokenId>_<secret>`) is shown **once**: copy it into your program's secrets. The service keeps
    only a hash of it. You may hold up to 10 active tokens. To rotate one, issue a new one, switch to it, then revoke the

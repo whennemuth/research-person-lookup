@@ -10,6 +10,10 @@
  * table (src/authorization/), the API tokens and rate counts (src/api/), the audit (src/audit/) and the page's
  * templates. Each store joins as its phase adds it, with an interface, an
  * in-memory implementation and a DynamoDB one.
+ *
+ * Deployed, the keys (the API's signing key, the audit's HMAC key) and the service's own credentials come from the
+ * service's secret (src/services/ServiceSecret.ts), read once per instance by load(), which each handler awaits before
+ * it uses a service. Locally, they come from the environment or are made at start-up.
  */
 import { randomBytes } from 'crypto';
 import { ApiSigningKey, generateSigningKey, signingKeyFromPem } from '../api/ApiJwt';
@@ -34,6 +38,7 @@ import {
   SAMPLE_CDM_RECORDS, SAMPLE_HURON_PEOPLE, SAMPLE_IDP_NAME, SAMPLE_ORGS, SAMPLE_ROLES
 } from './offline/SamplePeople';
 import { SAMPLE_USERS } from './offline/SampleUsers';
+import { ServiceSecretValues, serviceSecretFromEnvironment } from './ServiceSecret';
 
 /** The landscape's name when none is set: a local run */
 export const LOCAL_LANDSCAPE = 'local';
@@ -43,13 +48,13 @@ export type Sources = 'sample' | 'live';
 
 /** The API's URL (deployed, its Function URL, which the stack publishes); locally, the local server's */
 export const API_URL = 'API_URL';
-/** The JWTs' signing key: PEM, and its id (deployed, from the service's secret) */
+/** The JWTs' signing key: PEM, and its id (locally; deployed, the service's secret's apiJwtPrivateKey and apiJwtKid) */
 export const API_JWT_PRIVATE_KEY = 'API_JWT_PRIVATE_KEY';
 export const API_JWT_KID = 'API_JWT_KID';
 /** The JWTs' lifetime in minutes, which the stack sets from the context's API_AUTH.jwtLifetimeMinutes */
 export const API_JWT_LIFETIME_MINUTES = 'API_JWT_LIFETIME_MINUTES';
 
-/** The audit's HMAC key, which masks identifying search values (deployed, from the service's secret) */
+/** The audit's HMAC key, which masks identifying search values (locally; deployed, the service's secret's auditHmacKey) */
 export const AUDIT_HMAC_KEY = 'AUDIT_HMAC_KEY';
 
 /** How long a Lambda keeps the units and roles it read before reading the tables again (they are refreshed daily) */
@@ -67,6 +72,29 @@ export class ServiceProvider {
   private static searchService?: Promise<SearchService>;
   private static listStores?: ListStores;
   private static lists?: Lists;
+  private static secret?: ServiceSecretValues;
+  private static loading?: Promise<void>;
+
+  /**
+   * Read the service's secret, once per instance (and again after a failure): nothing to read locally, where no
+   * secret is named. Every handler awaits it before it uses a service.
+   */
+  static load(read: () => Promise<ServiceSecretValues> = () => serviceSecretFromEnvironment()): Promise<void> {
+    return this.loading ??= read().then(values => {
+      this.secret = values;
+    }).catch(error => {
+      this.loading = undefined;
+      throw error;
+    });
+  }
+
+  /** The service's secret's values, once load() has read them; none locally */
+  private static secretValues(): ServiceSecretValues {
+    if (!this.secret && !this.isOffline()) {
+      throw new Error('The service secret has not been read: await ServiceProvider.load() first');
+    }
+    return this.secret ?? {};
+  }
 
   /** A local run on in-memory stores (never true in Lambda) */
   static isOffline(): boolean {
@@ -122,11 +150,12 @@ export class ServiceProvider {
    * (JWTs from before a restart are then refused, as the tokens are forgotten anyway).
    */
   static getApiSettings(): ApiSettings {
-    const pem = process.env[API_JWT_PRIVATE_KEY];
     if (!this.signingKey) {
+      const secret = this.secretValues();
+      const pem = secret.apiJwtPrivateKey || process.env[API_JWT_PRIVATE_KEY];
       if (pem) {
         // A PEM set in one line of an environment file has its line breaks written as \n
-        this.signingKey = signingKeyFromPem(process.env[API_JWT_KID] || 'api-1', pem.replace(/\\n/g, '\n'));
+        this.signingKey = signingKeyFromPem(secret.apiJwtKid || process.env[API_JWT_KID] || 'api-1', pem.replace(/\\n/g, '\n'));
       } else {
         this.requireOffline('A signing key made at start-up');
         this.signingKey = generateSigningKey('local');
@@ -152,7 +181,7 @@ export class ServiceProvider {
    */
   static getAuditMasker(): AuditMasker {
     if (!this.auditMasker) {
-      const key = process.env[AUDIT_HMAC_KEY];
+      const key = this.secretValues().auditHmacKey || process.env[AUDIT_HMAC_KEY];
       if (!key) {
         this.requireOffline('An audit key made at start-up');
       }
@@ -201,8 +230,8 @@ export class ServiceProvider {
     const { liveListSource } = require('../search/live/LiveSearch') as typeof import('../search/live/LiveSearch');
     const landscape = this.landscape();
     return {
-      orgs: async () => (await liveListSource(landscape)).orgs(),
-      roles: async () => (await liveListSource(landscape)).roles()
+      orgs: async () => (await liveListSource(landscape, this.credentials())).orgs(),
+      roles: async () => (await liveListSource(landscape, this.credentials())).roles()
     };
   }
 
@@ -229,7 +258,12 @@ export class ServiceProvider {
     }
     // Loaded only for live sources: it brings in the config chain and the AWS SDK
     const { liveSearchService } = require('../search/live/LiveSearch') as typeof import('../search/live/LiveSearch');
-    return liveSearchService(this.landscape(), this.getLists());
+    return liveSearchService(this.landscape(), this.getLists(), this.credentials());
+  }
+
+  /** The service's own credentials, laid over the landscape's integration config (none locally: the environment's) */
+  static credentials(): ServiceSecretValues['huronPersonConfig'] {
+    return this.secretValues().huronPersonConfig;
   }
 
   /** Forget every service made, so the next call makes it again from the environment (tests) */
@@ -245,6 +279,8 @@ export class ServiceProvider {
     this.searchService = undefined;
     this.listStores = undefined;
     this.lists = undefined;
+    this.secret = undefined;
+    this.loading = undefined;
   }
 
   /** Sample data must never be served by a deployed app */

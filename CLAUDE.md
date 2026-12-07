@@ -49,6 +49,16 @@ the checks are in [README.md](README.md); read the section you need. Workspace-w
   request. Audit tests check that no searched value reaches the trail: keep them.
 - **`docs/API.md` is the client developers' reference**: change it with the API's parameters, answers or errors.
 - **Never keep or log an API token's secret**: only its SHA-256 hash is stored, and the token is answered once.
+- **The context names secrets, never their values**: no key or credential in a template, a Lambda's environment or
+  `cdk.out`. The Lambdas read the service's secret and the integration config secret when they start
+  (`ServiceProvider.load()`, which every handler awaits first: a new handler must too). How configuration reaches the
+  Lambdas: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+- **The service's secret is made by its harness before a landscape's first deploy and outlives the stack**; `create`
+  never replaces it, since a new audit key makes new masks incomparable with old ones.
+- **The API Lambda learns its own URL from its requests** (`useOwnUrl()` in `src/handlers/ApiHandler.ts`): giving it
+  its Function URL would be a circular reference.
+- **A landscape's synth needs AWS** (the secret checks, the JWT public key, the Shibboleth construct's checks); the
+  example context's doesn't, and leaves the sign-in out. The CDK tests skip bundling (`aws:cdk:bundling-stacks`).
 - Locally, the JWT signing key is made at start-up and tokens live in memory: a restart forgets both.
 - Directory-specific gotchas: [scripts/CLAUDE.md](scripts/CLAUDE.md).
 
@@ -58,5 +68,6 @@ the checks are in [README.md](README.md); read the section you need. Workspace-w
   mapping (`DataMapper`, current terms) and Huron's types, installed as a packed `.tgz` from the S3 package registry.
   Its request clients log URLs, so the search doesn't use them (Rules).
 - `../integration-huron-person-fargate/dashboard`: the sign-in, roles, audit and Person lookup this project borrows
-  from; `../integration-huron-person-fargate/lib/Tagging.ts`, the BU tagging to copy for the CDK stack.
+  from; `../integration-huron-person-fargate/lib/Tagging.ts`, the BU tagging copied to `lib/Tagging.ts`. The fargate
+  stack owns each landscape's integration config secret, which this service reads by name.
 - pi-status (github.com/whennemuth/pi-status): the local server, launcher and offline services were copied from it.

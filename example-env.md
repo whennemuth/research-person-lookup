@@ -5,10 +5,11 @@ replace the placeholders. Each harness reads its own prefixed group through `Tes
 `integration-core` (workspace skills `testenvironment-pattern`, `environment-variable-organization`).
 
 The local server's settings are not here: they are in `scripts/LocalLaunch.env` (see
-`scripts/LocalLaunch.env.example`).
+`scripts/LocalLaunch.env.example`). Nor are the deployed stack's: those are in the landscape's context file
+(`context/<landscape>.context.json`, typed by `context/IContext.ts`; see `docs/DEPLOYMENT.md`).
 
 ```env
-# Basic launch configuration settings for CDK and SDK operations.
+# The AWS credentials the harnesses (and the shell's cdk and aws commands) use
 AWS_PROFILE=infnprd
 REGION=us-east-2
 
@@ -46,6 +47,23 @@ LOOKUP_REFRESH_TARGET=memory
 LOOKUP_REFRESH_INTEGRATION_CONFIG_PATH=../integration-huron-person/config/config.json
 # LOOKUP_REFRESH_INTEGRATION_SECRET_NAME=
 # LOOKUP_REFRESH_INTEGRATION_SECRET_REGION=us-east-2
+
+# ---------- Use these for src/services/ServiceSecret.ts (the service's own secret) ---------- #
+# read (which fields are set, no values), create (before a landscape's first deploy; never replaces), or set-config
+LOOKUP_SERVICE_SECRET_TASK=read
+# The landscape: its context file names the secret, its region and tags
+LOOKUP_SERVICE_SECRET_LANDSCAPE=preview
+# create or set-config: the service's own credentials, a Partial<Config> as JSON or a JSON file's path ({} removes them)
+# LOOKUP_SERVICE_SECRET_CONFIG={"dataTarget":{"endpointConfig":{"loginUserId":"<huron user id>","externalToken":"<huron external token>"}}}
+
+# ---------- Use these for src/authorization/AccessStore.ts (a deployed landscape's access table) ---------- #
+# list, or set (the first Admin after the first deploy)
+LOOKUP_ACCESS_TASK=list
+# The landscape: its context file names the stack, so the table
+LOOKUP_ACCESS_LANDSCAPE=preview
+# set: the person's buPrincipal, and comma-delimited roles (or none)
+# LOOKUP_ACCESS_PRINCIPAL=<buPrincipal>
+# LOOKUP_ACCESS_ROLES=Admin
 
 # Credentials laid over the config (shared, unprefixed: integration-huron-person's ConfigFromEnvironment reads them)
 DATATARGET_ENDPOINTCONFIG_LOGIN_USERID=<huron user id>

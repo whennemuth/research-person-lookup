@@ -5,9 +5,8 @@ no person data: each search asks the systems of record (the BU CDM source API an
 web page behind Shibboleth sign-in offers a showcase search, API token issuance and administration of the service's
 users and roles.
 
-Status: everything but the AWS resources: the local server, the search core, the unit and role tables, the page (the
-showcase search, API tokens, administration and the audit trail), and the API. Until the CDK stack has resources,
-the app runs only locally. The API's reference, for client developers: [docs/API.md](docs/API.md).
+Status: built and checked locally, with a CDK stack for each landscape, not yet deployed. How to deploy a landscape:
+[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). The API's reference, for client developers: [docs/API.md](docs/API.md).
 
 ## Run it locally
 
@@ -63,7 +62,13 @@ characters (`lib/StackName.ts`): the Shibboleth construct names a bucket after i
 npx cdk synth -c landscape=staging
 ```
 
-The stack is still empty.
+It holds the six tables, the UI Lambda behind CloudFront and the Shibboleth construct (`lib/SignIn.ts`), the API
+Lambda on its own Function URL, and the refresh Lambda with its daily schedule. The context (`context/IContext.ts`)
+holds every setting and **names** the secrets, never their values: the landscape's integration config secret (the
+fargate stack's) and the service's own (its keys and credentials, made by the `LOOKUP_SERVICE_SECRET` harness before
+the first deploy). The Lambdas are granted read access and read them when they start. A landscape's synth needs AWS
+credentials; with only the example context it runs without them, leaving out the sign-in. Everything about deploying:
+[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 ## Units and roles
 
@@ -157,8 +162,8 @@ curl -H "Authorization: Bearer <JWT>" -H "Content-Type: application/json" \
 
 | Variable | What |
 |---|---|
-| `API_URL` | The API's URL: the JWTs' issuer and audience. Locally `http://localhost:<PORT>` |
-| `API_JWT_PRIVATE_KEY`, `API_JWT_KID` | The signing key (PEM; `\n` for line breaks on one line) and its id. Locally, a key made at start-up (`local`) |
+| `API_URL` | The API's URL: the JWTs' issuer and audience. Locally `http://localhost:<PORT>`; deployed, the UI Lambda is given it and the API Lambda takes it from its requests' host |
+| `API_JWT_PRIVATE_KEY`, `API_JWT_KID` | Locally, the signing key (PEM; `\n` for line breaks on one line) and its id, else a key made at start-up (`local`). Deployed, the service secret's `apiJwtPrivateKey` and `apiJwtKid` |
 | `API_JWT_LIFETIME_MINUTES` | The JWTs' lifetime (default 60) |
 | `RATE_LIMIT_PER_MINUTE` | Requests per token per minute (default 60) |
 | `TOKENS_TABLE`, `RATE_TABLE` | The tokens table (with its `owner-index`) and the rate table (TTL on `expiresAt`), deployed |
@@ -182,31 +187,33 @@ fails a request. Records are kept 90 days (TTL on `expiresAt`). The Administrati
 | Variable | What |
 |---|---|
 | `AUDIT_TABLE` | The audit table (partition `pk`, sort `sk`, the `actor-index`), deployed |
-| `AUDIT_HMAC_KEY` | The masks' key, at least 16 characters, from the service's secret. Locally, a key made at start-up |
+| `AUDIT_HMAC_KEY` | Locally, the masks' key (at least 16 characters), else a key made at start-up. Deployed, the service secret's `auditHmacKey` |
 
 ## Check your work
 
 - `npm run build`: write the page's constants from `templates/` (`npm run build:templates`), then type-check (`tsc`,
   no output files). A test fails when the constants are out of date.
 - `npm test`: the Jest tests.
-- `npx cdk synth`: synthesize the stack.
+- `npx cdk synth`: synthesize the stack from the example context (no AWS needed); `-c landscape=<name>` for a
+  landscape's (AWS needed). The CDK tests synthesize without bundling the Lambdas; a real synth bundles them.
 - `npx cdk deploy` changes a real AWS account: never without the go-ahead.
 
 ## Layout
 
 | Path | What |
 |---|---|
-| `bin/`, `lib/`, `context/` | The CDK app, the stack, the landscape contexts and their type (`IContext.ts`, over shibboleth-sp-at-edge's) |
+| `bin/`, `context/` | The CDK app; the landscape contexts and their type (`IContext.ts`, over shibboleth-sp-at-edge's) |
+| `lib/` | The stack (`PersonLookupStack.ts`), the sign-in (`SignIn.ts`), the synth-time secret checks, resource names, the stack name and the tagging |
 | `src/api/` | API tokens and their table, the JWTs, the exchange, the rate limit |
 | `src/audit/` | The audit trail: its store, the masking, what each request records |
 | `src/authorization/` | The roles and actions, the gate, the access table |
-| `src/handlers/` | The UI and API Lambda handlers, the administration and token routes, and the responses they share |
+| `src/handlers/` | The UI, API and refresh Lambda handlers, the administration and token routes, and the responses they share |
 | `src/platform/` | Pieces copied from pi-status (themselves mostly from the fargate dashboard), each naming its source in its first comment: claims verification, the principal, authentication, Lambda event types, the local server |
 | `src/lists/` | The org and role tables (in memory and DynamoDB) and their refresh |
 | `src/search/` | The search core: parameters, rules, Huron's filter syntax, responses; `live/` asks the real CDM and Huron |
-| `src/services/` | `ServiceProvider`, and in `offline/` the sample users, people, units and roles and the stand-in sources |
+| `src/services/` | `ServiceProvider`, the service's secret (and its harness), and in `offline/` the sample users, people, units and roles and the stand-in sources |
 | `src/templates/` | The template service, and the constants `npm run build:templates` writes |
 | `templates/` | The page: its Mustache template, styles and script |
 | `scripts/` | The local launcher, its options, the local sign-in, and the template build |
-| `docs/` | The API's reference (`API.md`) |
+| `docs/` | The API's reference (`API.md`) and deploying a landscape (`DEPLOYMENT.md`) |
 | `test/` | Jest tests |

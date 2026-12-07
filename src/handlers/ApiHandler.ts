@@ -20,7 +20,8 @@ import { checkRate } from '../api/RateLimit';
 import { auditedParameters, errorCodeOf, record, searchCounts } from '../audit/Audit';
 import { Action, ROLES, actionsOf } from '../authorization/Roles';
 import { LambdaFunctionUrlEvent, LambdaFunctionUrlResult } from '../platform/handlers/LambdaTypes';
-import { ServiceProvider } from '../services/ServiceProvider';
+import { isRunningInLambda } from '../platform/Utils';
+import { API_URL, ServiceProvider } from '../services/ServiceProvider';
 import { bodyOf, describe, headerOf, json, picklistResponse, searchResponse } from './Responses';
 
 const TOKEN_PATH = /^\/api\/v1\/token\/([^/]+)$/;
@@ -38,10 +39,24 @@ const unauthorized = (error: string, message: string): LambdaFunctionUrlResult =
 const rateLimited = (message: string, retryAfterSeconds: number): LambdaFunctionUrlResult =>
   json(429, { error: 'RATE_LIMITED', message }, { 'Retry-After': `${retryAfterSeconds}` });
 
+/**
+ * Deployed, the API Lambda can't be told its own URL (CloudFormation makes the Function URL after the function), so
+ * it takes it from its requests: a Function URL event's domainName is the URL's host, set by Lambda, not the caller.
+ * The JWTs it issues and checks name it as issuer and audience.
+ */
+const useOwnUrl = (event: LambdaFunctionUrlEvent): void => {
+  const host = event.requestContext?.domainName;
+  if (!process.env[API_URL] && isRunningInLambda() && host) {
+    process.env[API_URL] = `https://${host}`;
+  }
+};
+
 export const handler = async (event: LambdaFunctionUrlEvent): Promise<LambdaFunctionUrlResult> => {
   const path = (event.rawPath || '/').replace(/\/+$/, '') || '/';
   const method = event.requestContext.http.method.toUpperCase();
   try {
+    await ServiceProvider.load();
+    useOwnUrl(event);
     const tokenPath = path.match(TOKEN_PATH);
     if (tokenPath) {
       if (method !== 'GET') {

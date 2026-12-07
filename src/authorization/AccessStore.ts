@@ -145,3 +145,64 @@ export class DynamoDbAccessStore implements AccessStore {
     };
   }
 }
+
+/**
+ * A harness (LOOKUP_ACCESS) over a deployed landscape's access table: how the first Admin is seeded after the first
+ * deploy, as the dashboard's DASHBOARD_ROLE_ASSIGNMENTS does.
+ *
+ *   npx tsx src/authorization/AccessStore.ts
+ *
+ * with, in .env (see example-env.md):
+ *   LOOKUP_ACCESS_TASK        list (the default) or set
+ *   LOOKUP_ACCESS_LANDSCAPE   the landscape: its context file names the stack, so the table, and the region
+ *   LOOKUP_ACCESS_PRINCIPAL   set: the person's buPrincipal
+ *   LOOKUP_ACCESS_ROLES       set: comma-delimited roles (a role another chosen role includes is dropped), or none
+ *
+ * Unlike the administration tab it doesn't refuse to remove the last Admin: it is the way back in.
+ */
+if (require.main === module) {
+  (async () => {
+    require('dotenv').config({ quiet: true });
+    const { TestEnvironment } = require('integration-core') as typeof import('integration-core');
+    const testEnvironment = TestEnvironment('LOOKUP_ACCESS');
+    ['TASK', 'LANDSCAPE', 'PRINCIPAL', 'ROLES'].forEach(testEnvironment.getVarOrEmptyString);
+    const { TASK = 'list', LANDSCAPE = '', PRINCIPAL = '', ROLES: ROLE_LIST = '' } = process.env;
+
+    const { loadContext } = require('../../context/loadContext') as typeof import('../../context/loadContext');
+    const { stackName } = require('../../lib/StackName') as typeof import('../../lib/StackName');
+    const { tableName } = require('../../lib/ResourceNames') as typeof import('../../lib/ResourceNames');
+    const { ROLES, pruneCoveredRoles } = require('./Roles') as typeof import('./Roles');
+    if (!LANDSCAPE) {
+      throw new Error('Set LOOKUP_ACCESS_LANDSCAPE: its context file names the stack');
+    }
+    const { context, example } = loadContext(LANDSCAPE);
+    if (example) {
+      throw new Error(`No context file for the ${LANDSCAPE} landscape (context/${LANDSCAPE}.context.json)`);
+    }
+    const table = tableName(stackName(context), 'access');
+    const store = new DynamoDbAccessStore(table, DynamoDBDocumentClient.from(new DynamoDBClient({ region: context.REGION })));
+    console.log(`The access table ${table} (${context.REGION})`);
+
+    if (TASK === 'set') {
+      const principal = PRINCIPAL.trim().toLowerCase();
+      if (!principal) {
+        throw new Error('Set LOOKUP_ACCESS_PRINCIPAL to the person\'s buPrincipal');
+      }
+      const wanted = ROLE_LIST.split(',').map(role => role.trim()).filter(role => role && role !== 'none');
+      const known = ROLES.map(role => role.name);
+      const unknown = wanted.filter(role => !known.includes(role));
+      if (unknown.length) {
+        throw new Error(`No such role: ${unknown.join(', ')} (the roles: ${known.join(', ')})`);
+      }
+      const change = await store.setRoles(principal, pruneCoveredRoles(wanted).kept, 'harness');
+      console.log(JSON.stringify({ principal, ...change }, null, 2));
+    } else if (TASK === 'list') {
+      console.log(JSON.stringify(await store.list(), null, 2));
+    } else {
+      throw new Error(`Unknown LOOKUP_ACCESS_TASK ${TASK}: list or set`);
+    }
+  })().catch(error => {
+    console.error(error instanceof Error ? `${error.name}: ${error.message}` : error);
+    process.exit(1);
+  });
+}

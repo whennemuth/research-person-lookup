@@ -33,6 +33,31 @@
       "jwtPublicKeySecretFld": "jwtPublicKey"
     }
   },
+  "INTEGRATION_CONFIG": {
+    "secret": "huron-person-fargate-processor/integration/_config/example"
+  },
+  "SERVICE_SECRET": {
+    "secretName": "person-lookup/example/service"
+  },
+  "ACCESS_CONTACT": "the research administration systems team",
+  "LAMBDA": {
+    "ui": {
+      "memorySizeMb": 1024,
+      "timeoutSeconds": 30
+    },
+    "api": {
+      "memorySizeMb": 1024,
+      "timeoutSeconds": 60,
+      "reservedConcurrency": 10
+    },
+    "refresh": {
+      "memorySizeMb": 1024,
+      "timeoutSeconds": 300
+    }
+  },
+  "REFRESH": {
+    "schedule": "cron(0 9 * * ? *)"
+  },
   "RATE_LIMIT": {
     "requestsPerMinute": 60
   },
