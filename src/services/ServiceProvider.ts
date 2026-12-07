@@ -7,13 +7,17 @@
  * real CDM and Huron. Deployed, the DynamoDB-backed stores and the real sources are used.
  *
  * So far: the search (src/search/, its sources sample or live), the org and role tables (src/lists/), the access
- * table (src/authorization/) and the page's templates. Each store joins as its phase adds it, with an interface, an
+ * table (src/authorization/), the API tokens and rate counts (src/api/), the audit (src/audit/) and the page's
+ * templates. Each store joins as its phase adds it, with an interface, an
  * in-memory implementation and a DynamoDB one.
  */
+import { randomBytes } from 'crypto';
 import { ApiSigningKey, generateSigningKey, signingKeyFromPem } from '../api/ApiJwt';
 import { DynamoDbTokenStore, InMemoryTokenStore, TokenStore } from '../api/ApiTokens';
 import { ApiSettings, DEFAULT_JWT_LIFETIME_MINUTES } from '../api/Exchange';
 import { DynamoDbRateStore, InMemoryRateStore, RateStore, requestsPerMinute } from '../api/RateLimit';
+import { AuditMasker } from '../audit/Audit';
+import { AuditStore, DynamoDbAuditStore, InMemoryAuditStore } from '../audit/AuditStore';
 import { AccessStore, DynamoDbAccessStore, InMemoryAccessStore } from '../authorization/AccessStore';
 import { Gate } from '../authorization/Gate';
 import { ROLES } from '../authorization/Roles';
@@ -45,6 +49,9 @@ export const API_JWT_KID = 'API_JWT_KID';
 /** The JWTs' lifetime in minutes, which the stack sets from the context's API_AUTH.jwtLifetimeMinutes */
 export const API_JWT_LIFETIME_MINUTES = 'API_JWT_LIFETIME_MINUTES';
 
+/** The audit's HMAC key, which masks identifying search values (deployed, from the service's secret) */
+export const AUDIT_HMAC_KEY = 'AUDIT_HMAC_KEY';
+
 /** How long a Lambda keeps the units and roles it read before reading the tables again (they are refreshed daily) */
 export const LIST_MAX_AGE_MS = 60 * 60 * 1000;
 
@@ -55,6 +62,8 @@ export class ServiceProvider {
   private static tokenStore?: TokenStore;
   private static rateStore?: RateStore;
   private static signingKey?: ApiSigningKey;
+  private static auditStore?: AuditStore;
+  private static auditMasker?: AuditMasker;
   private static searchService?: Promise<SearchService>;
   private static listStores?: ListStores;
   private static lists?: Lists;
@@ -130,6 +139,26 @@ export class ServiceProvider {
       key: this.signingKey,
       requestsPerMinute: requestsPerMinute()
     };
+  }
+
+  /** The audit trail: in memory offline, else the table AUDIT_TABLE names */
+  static getAuditStore(): AuditStore {
+    return this.auditStore ??= this.isOffline() ? new InMemoryAuditStore() : DynamoDbAuditStore.fromEnvironment();
+  }
+
+  /**
+   * What masks a search's identifying values in the audit: keyed by AUDIT_HMAC_KEY, or offline without it a key made
+   * at start-up (masks then differ from run to run, as the in-memory trail is forgotten anyway)
+   */
+  static getAuditMasker(): AuditMasker {
+    if (!this.auditMasker) {
+      const key = process.env[AUDIT_HMAC_KEY];
+      if (!key) {
+        this.requireOffline('An audit key made at start-up');
+      }
+      this.auditMasker = new AuditMasker(key || randomBytes(32).toString('base64url'));
+    }
+    return this.auditMasker;
   }
 
   /** The page's templates: read from templates/ on each render offline, else the generated constants */
@@ -211,6 +240,8 @@ export class ServiceProvider {
     this.tokenStore = undefined;
     this.rateStore = undefined;
     this.signingKey = undefined;
+    this.auditStore = undefined;
+    this.auditMasker = undefined;
     this.searchService = undefined;
     this.listStores = undefined;
     this.lists = undefined;

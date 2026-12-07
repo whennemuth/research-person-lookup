@@ -27,3 +27,16 @@ fieldset label { display: block; }
 .error { color: #a33; }
 .local { margin-top: 2rem; border-top: 1px dashed #ccc; font-size: .9rem; }
 button { font: inherit; }
+form#search .fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: .5rem 1rem; }
+form#search .fields label { display: flex; flex-direction: column; font-size: .9rem; }
+form#search .fields input, form#search .fields select { font: inherit; padding: .2rem .3rem; }
+label.inline { display: block; font-size: .9rem; }
+details.limits { font-size: .9rem; margin: .5rem 0; }
+table.display { border-collapse: collapse; font-size: .9rem; }
+table.display th { text-align: left; font-weight: 600; padding: .2rem 1rem .2rem 0; vertical-align: top; color: #555; }
+table.display td { padding: .2rem 0; }
+#narrow { width: 22rem; font: inherit; }
+progress { width: 20rem; }
+.inline-form { display: flex; gap: 1rem; align-items: end; flex-wrap: wrap; font-size: .9rem; }
+td.masked { font-family: monospace; font-size: .8rem; }
+.inactive { color: #888; }

@@ -9,11 +9,17 @@
  * - `POST /api/search`: the showcase's search (people:search; whole records with person:full);
  * - `GET /api/orgs`, `GET /api/roles`: the picklists, with an ETag (lists:read);
  * - `/api/access[/{person}]`: who holds which roles (access:admin, src/handlers/AccessRoutes.ts);
- * - `/api/tokens[/{tokenId}]`: API tokens (tokens:own; tokens:all for others', src/handlers/TokenRoutes.ts).
- * The audit trail comes in a later phase.
+ * - `/api/tokens[/{tokenId}]`: API tokens (tokens:own; tokens:all for others', src/handlers/TokenRoutes.ts);
+ * - `GET /api/audit`: the audit trail, newest first (audit:read; `?actor=&event=&limit=&cursor=`).
+ * Searches, token issues and revocations, and role changes are recorded in the audit trail once answered, refusals
+ * included (src/audit/Audit.ts).
  */
+import { auditedParameters, errorCodeOf, record, searchCounts } from '../audit/Audit';
+import { AUDIT_EVENTS, AuditError, AuditEvent } from '../audit/AuditStore';
 import { Access } from '../authorization/Gate';
 import { ADMIN_ROLE, ROLES } from '../authorization/Roles';
+import { MAX_PAGE_SIZE, MAX_ROLES } from '../search/SearchRequest';
+import { SEARCH_CEILING } from '../search/SearchService';
 import { Principal } from '../platform/authorization/Principal';
 import { LambdaFunctionUrlEvent, LambdaFunctionUrlResult } from '../platform/handlers/LambdaTypes';
 import { verifyOrigin } from '../platform/handlers/OriginVerification';
@@ -49,6 +55,12 @@ export const handler = async (event: LambdaFunctionUrlEvent): Promise<LambdaFunc
       : html(401, '<!doctype html><title>Not signed in</title><p>Your sign-in could not be verified. Reload the page to sign in again.</p>');
   }
 
+  const response = await answer(event, method, path, principal);
+  await audit(event, method, path, principal.buPrincipal!, response);
+  return response;
+};
+
+const answer = async (event: LambdaFunctionUrlEvent, method: string, path: string, principal: Principal): Promise<LambdaFunctionUrlResult> => {
   try {
     const { access, refusal } = await ServiceProvider.getGate().check(method, path, principal);
     if (refusal) {
@@ -80,6 +92,9 @@ export const handler = async (event: LambdaFunctionUrlEvent): Promise<LambdaFunc
         .answer({ method, path, body: bodyOf(event), access });
       return json(answer.status, answer.body);
     }
+    if (path === '/api/audit') {
+      return await auditResponse(event);
+    }
     if (method === 'GET' && path === '/') {
       return html(200, await page(access));
     }
@@ -92,6 +107,88 @@ export const handler = async (event: LambdaFunctionUrlEvent): Promise<LambdaFunc
   return path.startsWith('/api/')
     ? json(404, { error: 'NOT_FOUND', message: `No route ${method} ${path}` })
     : html(404, `<!doctype html><title>Not found</title><p>Nothing at ${escape(path)}.</p><p><a href="/">Back to the app</a></p>`);
+};
+
+/** Which event a request is, if the audit records it */
+const auditedEvent = (method: string, path: string): AuditEvent | undefined => {
+  if (method === 'POST' && path === '/api/search') {
+    return 'search';
+  }
+  if (method === 'POST' && path === '/api/tokens') {
+    return 'token:issue';
+  }
+  if (method === 'DELETE' && path.startsWith('/api/tokens/')) {
+    return 'token:revoke';
+  }
+  if ((method === 'PUT' || method === 'DELETE') && path.startsWith('/api/access/')) {
+    return 'access:change';
+  }
+  return undefined;
+};
+
+const parsed = (text: string | undefined): any => {
+  try {
+    return JSON.parse(text ?? '');
+  } catch {
+    return undefined;
+  }
+};
+
+/** Record an audited request once answered, refused or not */
+const audit = async (event: LambdaFunctionUrlEvent, method: string, path: string, actor: string, response: LambdaFunctionUrlResult): Promise<void> => {
+  const kind = auditedEvent(method, path);
+  if (!kind) {
+    return;
+  }
+  const status = response.statusCode;
+  const answered = parsed(response.body);
+  const succeeded = status >= 200 && status < 300;
+  const base = { event: kind, via: 'ui' as const, actor, status, ...(!succeeded && { detail: errorCodeOf(response.body) }) };
+  const tail = path.slice(path.lastIndexOf('/') + 1);
+  const store = ServiceProvider.getAuditStore();
+  switch (kind) {
+    case 'search':
+      return record(store, {
+        ...base, parameters: auditedParameters(parsed(bodyOf(event)), ServiceProvider.getAuditMasker()), ...searchCounts(status, response.body)
+      });
+    case 'token:issue':
+      return record(store, { ...base, ...(answered?.issued?.tokenId && { target: answered.issued.tokenId }) });
+    case 'token:revoke':
+      return record(store, { ...base, target: tail });
+    case 'access:change': {
+      let person = tail;
+      try {
+        person = decodeURIComponent(tail);
+      } catch {
+        // Kept as sent
+      }
+      return record(store, {
+        ...base,
+        target: typeof answered?.principal === 'string' ? answered.principal : person,
+        ...(succeeded && Array.isArray(answered?.roles) && { detail: `roles=${answered.roles.join(',') || 'none'}` })
+      });
+    }
+  }
+};
+
+/** The audit trail, newest first: `?actor=<person>&event=<event>&limit=<1-100>&cursor=<from the last page>` */
+const auditResponse = async (event: LambdaFunctionUrlEvent): Promise<LambdaFunctionUrlResult> => {
+  const query = new URLSearchParams(event.rawQueryString ?? '');
+  const limit = query.get('limit');
+  try {
+    const page = await ServiceProvider.getAuditStore().list({
+      actor: query.get('actor') || undefined,
+      event: query.get('event') || undefined,
+      limit: limit ? Number(limit) : undefined,
+      cursor: query.get('cursor') || undefined
+    });
+    return json(200, { ...page, events: AUDIT_EVENTS });
+  } catch (error) {
+    if (error instanceof AuditError) {
+      return json(400, { error: error.code, message: error.message });
+    }
+    throw error;
+  }
 };
 
 /** Whom a user without a role should ask: ACCESS_CONTACT, else the service's Admins */
@@ -132,15 +229,30 @@ const page = async (access: Access): Promise<string> => {
     fullRecords: access.may('person:full'),
     tokens: access.may('tokens:own'),
     admin: access.may('access:admin'),
+    audit: access.may('audit:read'),
     switcher
   };
   const pageData = {
     principal: principal.buPrincipal,
+    showcase: access.may('people:search'),
+    fullRecords: access.may('person:full'),
+    apiUrl: apiUrlOrNone(),
+    limits: { ceiling: SEARCH_CEILING, maxRoles: MAX_ROLES, pageSize: MAX_PAGE_SIZE },
     tokens: access.may('tokens:own'),
     admin: access.may('access:admin'),
+    audit: access.may('audit:read'),
     roles: access.may('access:admin') ? ROLES.map(role => ({ name: role.name, description: role.description })) : []
   };
   return ServiceProvider.getTemplates().renderPage(view, pageData);
+};
+
+/** The API's URL for the showcase's request display, or none where it isn't set */
+const apiUrlOrNone = (): string | undefined => {
+  try {
+    return ServiceProvider.apiUrl();
+  } catch {
+    return undefined;
+  }
 };
 
 const escape = (value: string): string => value.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);

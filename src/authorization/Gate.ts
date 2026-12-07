@@ -35,7 +35,8 @@ export const ROUTES: { [path: string]: MethodMap } = {
   '/api/roles': { GET: needs('lists:read') },
   '/api/access': { GET: needs('access:admin') },
   // The user's tokens, or with tokens:all everyone's (decided by the route)
-  '/api/tokens': { GET: needs('tokens:own'), POST: needs('tokens:own') }
+  '/api/tokens': { GET: needs('tokens:own'), POST: needs('tokens:own') },
+  '/api/audit': { GET: needs('audit:read') }
 };
 
 /** /api paths under a prefix, by method */

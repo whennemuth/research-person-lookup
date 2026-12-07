@@ -74,11 +74,358 @@
     showTab(known ? wanted : buttons[0].getAttribute('data-tab'));
   }
 
+  if (data.showcase) {
+    showcaseTab();
+  }
   if (data.tokens) {
     tokensTab();
   }
   if (data.admin) {
     adminTab();
+  }
+  if (data.audit) {
+    auditView();
+  }
+
+  /* A person's name, as one line */
+  function nameOf(person) {
+    return [person.firstName, person.middleName, person.lastName].filter(Boolean).join(' ');
+  }
+
+  /* A unit, as its name and code */
+  function unitOf(unit) {
+    if (!unit) {
+      return '';
+    }
+    return (unit.name || unit.hrn || '') + (unit.id ? ' (' + unit.id + ')' : '');
+  }
+
+  /*
+   * The showcase: one person by BUID (the display subset, and the whole record for roles allowed it), or a list,
+   * fetched a page at a time up to the search's ceiling (phase 1), then narrowed in the page (phase 2)
+   */
+  function showcaseTab() {
+    var form = document.getElementById('search');
+    var status = document.getElementById('search-status');
+    var progress = document.getElementById('search-progress');
+    var stop = document.getElementById('search-stop');
+    var personSection = document.getElementById('person');
+    var peopleSection = document.getElementById('people');
+    var narrow = document.getElementById('narrow');
+    var request = document.getElementById('api-request');
+    var fullToggle = document.getElementById('full-toggle');
+    var fullRecord = document.getElementById('full-record');
+    var rolesSelect = form.elements.roles;
+    var TEXT_FIELDS = ['sourceIdentifier', 'email', 'firstName', 'lastName', 'orgId', 'orgName'];
+    var SHOWN = 200;
+    var found = [];
+    var run = 0;
+    var stopped = false;
+
+    document.getElementById('max-roles').textContent = data.limits.maxRoles;
+    Array.prototype.forEach.call(document.querySelectorAll('.ceiling'), function (node) {
+      node.textContent = data.limits.ceiling.toLocaleString();
+    });
+
+    /* The picklists, loaded once */
+    Promise.all([call('GET', '/api/orgs'), call('GET', '/api/roles')]).then(function (lists) {
+      var ids = document.getElementById('org-ids');
+      var names = document.getElementById('org-names');
+      lists[0].orgs.forEach(function (org) {
+        if (org.id) {
+          ids.appendChild(el('option', null, { value: org.id, label: org.name }));
+        }
+        names.appendChild(el('option', null, { value: org.name }));
+      });
+      lists[1].roles.forEach(function (role) {
+        rolesSelect.appendChild(el('option', role.name, { value: role.name, title: role.description || role.name }));
+      });
+    }, function (error) {
+      say(status, 'Could not read the units and roles: ' + error.message, true);
+    });
+
+    /* The form's parameters, as the search and the API take them */
+    function parameters() {
+      var given = {};
+      TEXT_FIELDS.forEach(function (name) {
+        var value = form.elements[name].value.trim();
+        if (value) {
+          given[name] = value;
+        }
+      });
+      if (form.elements.personType.value) {
+        given.personType = form.elements.personType.value;
+      }
+      var roles = Array.prototype.filter.call(rolesSelect.options, function (option) { return option.selected; })
+        .map(function (option) { return option.value; });
+      if (roles.length) {
+        given.roles = roles;
+      }
+      if (form.elements.includeSubUnits.checked) {
+        given.includeSubUnits = true;
+      }
+      if (form.elements.includeInactive.checked) {
+        given.includeInactive = true;
+      }
+      return given;
+    }
+
+    function showRequest() {
+      var url = (data.apiUrl || '<the API\'s URL>') + '/api/v1/people/search';
+      request.textContent = [
+        'curl -X POST ' + url + ' \\',
+        '     -H "Authorization: Bearer <JWT>" -H "Content-Type: application/json" \\',
+        '     -d \'' + JSON.stringify(parameters()).replace(/'/g, '\'\\\'\'') + '\''
+      ].join('\n');
+    }
+
+    function clearResults() {
+      found = [];
+      personSection.hidden = true;
+      peopleSection.hidden = true;
+      progress.hidden = true;
+      narrow.value = '';
+      say(status, '');
+    }
+
+    function showPerson(answer) {
+      var display = answer.display;
+      var rows = [
+        ['Name', nameOf(display)],
+        ['BUID', display.sourceIdentifier],
+        ['Email', display.email],
+        ['Title', display.title],
+        ['Person type', display.personType],
+        ['Unit', unitOf(display.organization)],
+        ['Secondary unit', unitOf(display.secondaryUnit)],
+        ['Additional unit', unitOf(display.additionalUnit)],
+        ['Employer', unitOf(display.employer)],
+        ['Active', display.active === undefined ? '' : display.active ? 'yes' : 'no'],
+        ['Found in', answer.source === 'cdm' ? 'the BU source (CDM)' : 'Huron']
+      ];
+      var body = document.getElementById('person-fields');
+      body.replaceChildren();
+      rows.filter(function (row) { return row[1]; }).forEach(function (row) {
+        var tr = el('tr');
+        tr.appendChild(el('th', row[0]));
+        tr.appendChild(el('td', row[1]));
+        body.appendChild(tr);
+      });
+      fullRecord.hidden = true;
+      fullRecord.textContent = answer.person ? JSON.stringify(answer.person, null, 2) : '';
+      if (fullToggle) {
+        fullToggle.hidden = !answer.person;
+        fullToggle.textContent = 'Show full record';
+      }
+      personSection.hidden = false;
+    }
+
+    if (fullToggle) {
+      fullToggle.addEventListener('click', function () {
+        fullRecord.hidden = !fullRecord.hidden;
+        fullToggle.textContent = fullRecord.hidden ? 'Show full record' : 'Hide full record';
+      });
+    }
+
+    /* Phase 2: the list narrowed by what is typed, the first SHOWN of it shown */
+    function showPeople() {
+      var words = narrow.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+      var matching = found.filter(function (person) {
+        var text = [nameOf(person), person.sourceIdentifier, person.email, person.title, person.personType, unitOf(person.organization)]
+          .join(' ').toLowerCase();
+        return words.every(function (word) { return text.indexOf(word) >= 0; });
+      });
+      var rows = document.getElementById('people-rows');
+      rows.replaceChildren();
+      matching.slice(0, SHOWN).forEach(function (person) {
+        var tr = el('tr', null, person.active === false ? { class: 'inactive' } : {});
+        tr.appendChild(el('td', nameOf(person) + (person.active === false ? ' (inactive)' : '')));
+        tr.appendChild(el('td', person.sourceIdentifier));
+        tr.appendChild(el('td', person.email));
+        tr.appendChild(el('td', person.title));
+        tr.appendChild(el('td', person.personType));
+        tr.appendChild(el('td', unitOf(person.organization)));
+        var actions = el('td', null, { class: 'actions' });
+        if (person.sourceIdentifier) {
+          var look = el('button', 'Look up', { type: 'button' });
+          look.addEventListener('click', function () { lookUp(person.sourceIdentifier); });
+          actions.appendChild(look);
+        }
+        tr.appendChild(actions);
+        rows.appendChild(tr);
+      });
+      document.getElementById('people-count').textContent = (words.length ? matching.length + ' of ' + found.length + ' match' : found.length + ' found')
+        + (matching.length > SHOWN ? '; the first ' + SHOWN + ' are shown: narrow the list to see others' : '');
+      peopleSection.hidden = !found.length;
+    }
+
+    narrow.addEventListener('input', showPeople);
+
+    /* One person from the list, shown above it */
+    async function lookUp(buid) {
+      try {
+        var answer = await call('POST', '/api/search', { sourceIdentifier: buid });
+        if (answer.display) {
+          showPerson(answer);
+          personSection.scrollIntoView({ behavior: 'smooth' });
+        }
+      } catch (error) {
+        say(status, error.message, true);
+      }
+    }
+
+    /* Phase 1: the first page, then each next one, until the last, the ceiling or Stop */
+    async function search(given) {
+      var mine = ++run;
+      stopped = false;
+      clearResults();
+      say(status, 'Searching…');
+      try {
+        var body = Object.assign({}, given, given.sourceIdentifier ? {} : { pageSize: data.limits.pageSize });
+        var answer = await call('POST', '/api/search', body);
+        if (mine !== run) {
+          return;
+        }
+        if (answer.display) {
+          say(status, '');
+          showPerson(answer);
+          return;
+        }
+        var expected = typeof answer.total === 'number' ? Math.min(answer.total, data.limits.ceiling) : undefined;
+        progress.hidden = !answer.cursor;
+        stop.hidden = !answer.cursor;
+        while (true) {
+          found = found.concat(answer.people);
+          if (expected) {
+            progress.max = expected;
+            progress.value = found.length;
+          } else {
+            progress.removeAttribute('value');
+          }
+          say(status, 'Fetched ' + found.length + (expected ? ' of ' + expected : '') + '…');
+          if (!answer.cursor || stopped) {
+            break;
+          }
+          answer = await call('POST', '/api/search', Object.assign({}, body, { cursor: answer.cursor }));
+          if (mine !== run) {
+            return;
+          }
+        }
+        progress.hidden = true;
+        stop.hidden = true;
+        if (answer.truncated) {
+          say(status, 'Too many matches: the first ' + found.length + ' are listed. Narrow the search to see the rest.', true);
+        } else if (stopped && answer.cursor) {
+          say(status, 'Stopped after ' + found.length + '.');
+        } else {
+          say(status, found.length ? '' : 'No one matches.');
+        }
+        showPeople();
+      } catch (error) {
+        if (mine === run) {
+          progress.hidden = true;
+          stop.hidden = true;
+          say(status, error.message, true);
+          showPeople();
+        }
+      }
+    }
+
+    form.addEventListener('input', showRequest);
+    form.addEventListener('change', showRequest);
+    form.addEventListener('submit', function (event) {
+      event.preventDefault();
+      var given = parameters();
+      if (given.roles && given.roles.length > data.limits.maxRoles) {
+        say(status, 'Choose at most ' + data.limits.maxRoles + ' roles.', true);
+        return;
+      }
+      search(given);
+    });
+    stop.addEventListener('click', function () {
+      stopped = true;
+    });
+    document.getElementById('search-clear').addEventListener('click', function () {
+      run++;
+      form.reset();
+      clearResults();
+      stop.hidden = true;
+      showRequest();
+    });
+    showRequest();
+  }
+
+  /* The audit trail, newest first, a page at a time, filtered by person or event */
+  function auditView() {
+    var tbody = document.getElementById('audit-rows');
+    var form = document.getElementById('audit-filter');
+    var more = document.getElementById('audit-more');
+    var cursor;
+    var eventsListed = false;
+
+    function value(name, given) {
+      if (typeof given === 'string' && given.indexOf('hmac:') === 0) {
+        return name + '=masked:' + given.slice(5, 11);
+      }
+      return name + '=' + (Array.isArray(given) ? given.join(',') : given);
+    }
+
+    function render(items, append) {
+      if (!append) {
+        tbody.replaceChildren();
+      }
+      if (!items.length && !append) {
+        message(tbody, 6, 'Nothing recorded.');
+        return;
+      }
+      items.forEach(function (item) {
+        var tr = el('tr');
+        tr.appendChild(el('td', when(item.at)));
+        tr.appendChild(el('td', item.actor + (item.tokenId ? ' (token ' + item.tokenId + ')' : '')));
+        tr.appendChild(el('td', item.event + (item.via === 'api' ? ' (API)' : '')));
+        var details = Object.keys(item.parameters || {}).map(function (name) { return value(name, item.parameters[name]); });
+        if (item.target) {
+          details.unshift(item.target);
+        }
+        tr.appendChild(el('td', details.join('; '), { class: 'masked' }));
+        tr.appendChild(el('td', item.results === undefined ? '' : item.results + (item.total !== undefined ? ' of ' + item.total : '')));
+        tr.appendChild(el('td', item.outcome.toLowerCase() + (item.detail ? ': ' + item.detail : ''), item.outcome === 'SUCCEEDED' ? {} : { class: 'error' }));
+        tbody.appendChild(tr);
+      });
+    }
+
+    async function load(append) {
+      var query = new URLSearchParams();
+      if (form.elements.actor.value.trim()) {
+        query.set('actor', form.elements.actor.value.trim());
+      }
+      if (form.elements.event.value) {
+        query.set('event', form.elements.event.value);
+      }
+      if (append && cursor) {
+        query.set('cursor', cursor);
+      }
+      try {
+        var page = await call('GET', '/api/audit?' + query.toString());
+        if (!eventsListed) {
+          page.events.forEach(function (name) { form.elements.event.appendChild(el('option', name, { value: name })); });
+          eventsListed = true;
+        }
+        cursor = page.cursor;
+        more.hidden = !cursor;
+        render(page.items, append);
+      } catch (error) {
+        message(tbody, 6, 'Could not read the audit trail: ' + error.message, true);
+      }
+    }
+
+    form.addEventListener('submit', function (event) {
+      event.preventDefault();
+      load(false);
+    });
+    more.addEventListener('click', function () { load(true); });
+    document.querySelector('.tabs button[data-tab="admin"]').addEventListener('click', function () { load(false); });
+    load(false);
   }
 
   /* API tokens: issue one (shown once), list them, revoke one */

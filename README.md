@@ -5,9 +5,9 @@ no person data: each search asks the systems of record (the BU CDM source API an
 web page behind Shibboleth sign-in offers a showcase search, API token issuance and administration of the service's
 users and roles.
 
-Status: the local server, the search core, the unit and role tables, the page with its roles and administration, API
-tokens and the API. The showcase's search form, the audit and the AWS resources are still to come; until the CDK
-stack has resources, the app runs only locally.
+Status: everything but the AWS resources: the local server, the search core, the unit and role tables, the page (the
+showcase search, API tokens, administration and the audit trail), and the API. Until the CDK stack has resources,
+the app runs only locally. The API's reference, for client developers: [docs/API.md](docs/API.md).
 
 ## Run it locally
 
@@ -39,10 +39,13 @@ The local server needs nothing deployed and no AWS access:
   or with live sources from the landscape's Huron (about 10 seconds, once per server start). `GET /api/orgs` and
   `GET /api/roles` serve them as picklists, with an ETag.
 - **The page** (`templates/`) shows each role its tabs: Search for every role, API tokens for ApiUser and Admin,
-  Administration (who holds which roles) for Admin; a user without a role gets the no-access page. Its template,
+  Administration (who holds which roles, and the audit trail) for Admin; a user without a role gets the no-access
+  page. Its template,
   styles and script are read from `templates/` on each page load, so an edit needs only a reload.
 - **The search** answers `POST /api/search` (a JSON body of parameters); ApiUser and Admin also get a person's whole
-  record. The page's search form isn't built yet.
+  record. The Search tab's form asks it: one person by BUID, or a list fetched a page at a time up to the ceiling
+  (2,000) and then narrowed in the page, with the request the API would take shown beneath.
+- **The audit trail** is kept in memory, its masks keyed by a key made at start-up.
 - **The API** is at `http://localhost:3000/api/v1`, with the tokens issued on the API tokens tab. The JWT signing key
   is made at start-up and tokens are kept in memory, so a restart forgets both: issue a new token after one.
 
@@ -117,6 +120,7 @@ one of the person's roles (`src/authorization/Roles.ts`), and an `/api` route wi
 | `GET /api/orgs`, `GET /api/roles` | `lists:read` |
 | `GET /api/access`, `GET` / `PUT` / `DELETE /api/access/{person}` | `access:admin`: who holds which roles; a change that would leave no Admin is refused `409 LAST_ADMIN` |
 | `GET` / `POST /api/tokens`, `DELETE /api/tokens/{tokenId}` | `tokens:own`: list, issue and revoke API tokens; with `tokens:all`, everyone's |
+| `GET /api/audit?actor=&event=&limit=&cursor=` | `audit:read`: the audit trail, newest first |
 
 Who holds which role is in the access table (`src/authorization/AccessStore.ts`; in memory locally, seeded with the
 sample users' roles). The no-access page names `ACCESS_CONTACT` as whom to ask, or else the service's Admins.
@@ -159,6 +163,27 @@ curl -H "Authorization: Bearer <JWT>" -H "Content-Type: application/json" \
 | `RATE_LIMIT_PER_MINUTE` | Requests per token per minute (default 60) |
 | `TOKENS_TABLE`, `RATE_TABLE` | The tokens table (with its `owner-index`) and the rate table (TTL on `expiresAt`), deployed |
 
+The reference for client developers, with the parameters, responses, errors and limits, is [docs/API.md](docs/API.md).
+
+## The audit trail
+
+`src/audit/` records, once each request is answered, refused or not:
+
+- every search, from the page or the API: who (the user, or the token's owner and the token), the parameters, the
+  people found, the outcome;
+- token exchanges of tokens that exist, token issues and revocations, and role changes.
+
+A BUID, email or first or last name is recorded as a keyed hash (`hmac:...`, HMAC-SHA-256 under `AUDIT_HMAC_KEY`): the
+same value masks the same, so repeated searches for one person show, but the value can't be read back. Units, roles,
+person type and flags are kept as given; a cursor only as `(given)` (it holds a hash of the search); an unknown
+parameter by name only. Not recorded: a 429, and an API request with no verified token or JWT. Writing the audit never
+fails a request. Records are kept 90 days (TTL on `expiresAt`). The Administration tab lists them, by person or event.
+
+| Variable | What |
+|---|---|
+| `AUDIT_TABLE` | The audit table (partition `pk`, sort `sk`, the `actor-index`), deployed |
+| `AUDIT_HMAC_KEY` | The masks' key, at least 16 characters, from the service's secret. Locally, a key made at start-up |
+
 ## Check your work
 
 - `npm run build`: write the page's constants from `templates/` (`npm run build:templates`), then type-check (`tsc`,
@@ -173,6 +198,7 @@ curl -H "Authorization: Bearer <JWT>" -H "Content-Type: application/json" \
 |---|---|
 | `bin/`, `lib/`, `context/` | The CDK app, the stack, the landscape contexts and their type (`IContext.ts`, over shibboleth-sp-at-edge's) |
 | `src/api/` | API tokens and their table, the JWTs, the exchange, the rate limit |
+| `src/audit/` | The audit trail: its store, the masking, what each request records |
 | `src/authorization/` | The roles and actions, the gate, the access table |
 | `src/handlers/` | The UI and API Lambda handlers, the administration and token routes, and the responses they share |
 | `src/platform/` | Pieces copied from pi-status (themselves mostly from the fargate dashboard), each naming its source in its first comment: claims verification, the principal, authentication, Lambda event types, the local server |
@@ -182,4 +208,5 @@ curl -H "Authorization: Bearer <JWT>" -H "Content-Type: application/json" \
 | `src/templates/` | The template service, and the constants `npm run build:templates` writes |
 | `templates/` | The page: its Mustache template, styles and script |
 | `scripts/` | The local launcher, its options, the local sign-in, and the template build |
+| `docs/` | The API's reference (`API.md`) |
 | `test/` | Jest tests |

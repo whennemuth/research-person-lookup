@@ -34,9 +34,77 @@
     {{#showcase}}
     <section class="tab" id="tab-showcase" role="tabpanel">
       <h2>Search for people</h2>
-      <p>The search form isn't built yet. The search answers <code>POST /api/search</code> with a JSON body of
-        parameters, and the picklists are at <code>GET /api/orgs</code> and <code>GET /api/roles</code>.</p>
-      {{#fullRecords}}<p>Your roles let you see a person's whole record.</p>{{/fullRecords}}
+      <form id="search" autocomplete="off">
+        <div class="fields">
+          <label>BUID <input name="sourceIdentifier" placeholder="U12345678" maxlength="9">
+            <span class="hint">Asks the BU source first, then Huron</span></label>
+          <label>Email <input name="email" type="email" placeholder="whole address, e.g. lola@bu.edu" maxlength="254"></label>
+          <label>First name <input name="firstName" placeholder="whole name, e.g. Lola" maxlength="100"></label>
+          <label>Last name <input name="lastName" placeholder="whole name, e.g. Smith" maxlength="100"></label>
+          <label>Unit code <input name="orgId" list="org-ids" placeholder="BU code, e.g. 10000040"></label>
+          <label>Unit name <input name="orgName" list="org-names" placeholder="pick from the list"></label>
+          <label>Person type
+            <select name="personType">
+              <option value="">any</option>
+              <option value="employee">employee</option>
+              <option value="student">student</option>
+              <option value="affiliate">affiliate</option>
+            </select></label>
+          <label>Huron roles <span class="hint">(up to <span id="max-roles"></span>; any of them)</span>
+            <select name="roles" multiple size="4"></select></label>
+        </div>
+        <label class="inline"><input type="checkbox" name="includeSubUnits"> Also units below the unit (as primary unit only)</label>
+        <label class="inline"><input type="checkbox" name="includeInactive"> Include people Huron marks inactive</label>
+        <p>
+          <button type="submit">Search</button>
+          <button type="button" id="search-clear">Clear</button>
+          <button type="button" id="search-stop" hidden>Stop</button>
+        </p>
+        <datalist id="org-ids"></datalist>
+        <datalist id="org-names"></datalist>
+      </form>
+
+      <details class="limits">
+        <summary>What the search can and can't do</summary>
+        <ul>
+          <li><strong>Only a BUID search reaches the BU source.</strong> It looks people up by BUID only, so every other
+            search asks Huron and finds only people who are in Huron.</li>
+          <li><strong>Names and emails must be whole</strong> (case doesn't matter): Huron has no "starts with" or
+            "contains".</li>
+          <li><strong>Narrowing the list only filters what the search brought back.</strong> It can't find anyone the
+            search didn't. A search brings back at most <span class="ceiling"></span> people: past that, narrow it.</li>
+          <li><strong>Person type "employee" misses people with no title</strong> in Huron (a few dozen).</li>
+          <li>Person type alone, or nothing at all, is refused: it would match most of BU.</li>
+        </ul>
+      </details>
+
+      <p id="search-status" role="status"></p>
+      <progress id="search-progress" hidden></progress>
+
+      <section id="person" hidden>
+        <h2>The person</h2>
+        <table class="display"><tbody id="person-fields"></tbody></table>
+        <p>
+          {{#fullRecords}}<button type="button" id="full-toggle" hidden>Show full record</button>{{/fullRecords}}
+        </p>
+        <pre id="full-record" hidden></pre>
+      </section>
+
+      <section id="people" hidden>
+        <h2>People found</h2>
+        <label>Narrow the list <input id="narrow" placeholder="part of a name, email, BUID, title or unit" autocomplete="off"></label>
+        <p class="hint" id="people-count"></p>
+        <table class="assignments">
+          <thead><tr><th>Name</th><th>BUID</th><th>Email</th><th>Title</th><th>Type</th><th>Unit</th><th></th></tr></thead>
+          <tbody id="people-rows"></tbody>
+        </table>
+      </section>
+
+      <h2>The same search, from a program</h2>
+      <p class="hint">The API takes the same parameters, with a JWT from the token exchange{{^tokens}} (an Admin can
+        give you a role that issues API tokens){{/tokens}}. A list comes a page at a time: send each response's
+        <code>cursor</code> with the same parameters for the next.</p>
+      <pre id="api-request"></pre>
     </section>
     {{/showcase}}
 
@@ -85,6 +153,22 @@
         <button type="submit">Save</button>
       </form>
       <p id="assign-result" role="status"></p>
+
+      {{#audit}}
+      <h2>Audit trail</h2>
+      <p class="hint">Searches, token exchanges, issues and revocations, and role changes, kept 90 days. A BUID, email or
+        name searched for is masked: the same value masks the same, so repeats show, but it can't be read back.</p>
+      <form id="audit-filter" class="inline-form">
+        <label>Person <input name="actor" autocomplete="off" placeholder="buPrincipal"></label>
+        <label>Event <select name="event"><option value="">any</option></select></label>
+        <button type="submit">Show</button>
+      </form>
+      <table class="assignments">
+        <thead><tr><th>When</th><th>Who</th><th>What</th><th>Details</th><th>Results</th><th>Outcome</th></tr></thead>
+        <tbody id="audit-rows"><tr><td colspan="6">Loading&hellip;</td></tr></tbody>
+      </table>
+      <p><button type="button" id="audit-more" hidden>Older</button></p>
+      {{/audit}}
     </section>
     {{/admin}}
     {{/noAccess}}

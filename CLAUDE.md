@@ -44,6 +44,10 @@ the checks are in [README.md](README.md); read the section you need. Workspace-w
   `API_JWT_LIFETIME_MINUTES`); the exchange is where a token is checked.
 - **The exchange answers in Huron's shape** (`GET /api/v1/token/{userId}`, the JWT as plain text) so
   integration-huron-person's `AuthToken` works against it: a test drives `AuthToken` over HTTP, keep it passing.
+- **The audit masks what identifies a person** (`src/audit/Audit.ts`, `MASKED_PARAMETERS`): a new search parameter
+  that identifies someone must be added there, and an unknown one is kept by name only. Recording never fails a
+  request. Audit tests check that no searched value reaches the trail: keep them.
+- **`docs/API.md` is the client developers' reference**: change it with the API's parameters, answers or errors.
 - **Never keep or log an API token's secret**: only its SHA-256 hash is stored, and the token is answered once.
 - Locally, the JWT signing key is made at start-up and tokens live in memory: a restart forgets both.
 - Directory-specific gotchas: [scripts/CLAUDE.md](scripts/CLAUDE.md).

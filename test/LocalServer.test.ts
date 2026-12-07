@@ -72,9 +72,12 @@ describe('the local server\'s handlers', () => {
     return { status: result.statusCode, body: result.body ?? '', json: isJson ? JSON.parse(result.body!) : undefined, headers: result.headers ?? {} };
   };
 
-  const requestOf = (method: string, path: string, body?: unknown, headers: Record<string, string> = {}): LambdaFunctionUrlEvent => {
+  const requestOf = (method: string, target: string, body?: unknown, headers: Record<string, string> = {}): LambdaFunctionUrlEvent => {
+    // A query string goes where the Function URL puts it
+    const [path, rawQueryString = ''] = target.split('?');
     const request: LambdaFunctionUrlEvent = {
       ...event(method, path),
+      rawQueryString,
       ...(body === undefined ? {} : { body: typeof body === 'string' ? body : JSON.stringify(body) })
     };
     Object.assign(request.headers, headers);
@@ -103,7 +106,7 @@ describe('the local server\'s handlers', () => {
   const quietly = () => jest.spyOn(console, 'log').mockImplementation(() => undefined);
 
   it('shows each role its tabs, and a user without a role whom to ask', async () => {
-    const tabsOf = async (user: string) => [...(await as(user)('GET', '/')).body.matchAll(/data-tab="(\w+)"/g)].map(match => match[1]);
+    const tabsOf = async (user: string) => [...(await as(user)('GET', '/')).body.matchAll(/<button[^>]*data-tab="(\w+)"/g)].map(match => match[1]);
     expect(await tabsOf('bugs')).toEqual(['showcase', 'tokens', 'admin']);
     expect(await tabsOf('porky')).toEqual(['showcase', 'tokens']);
     expect(await tabsOf('daffy')).toEqual(['showcase']);
@@ -111,7 +114,7 @@ describe('the local server\'s handlers', () => {
     expect(elmer.status).toBe(200);
     expect(elmer.body).toContain('You have no access to this service');
     expect(elmer.body).toContain('Ask an Admin of the service (bugs) to give you one');
-    expect(elmer.body).not.toContain('data-tab=');
+    expect(elmer.body).not.toMatch(/<button[^>]*data-tab=/);
     const told = await as('elmer', { ACCESS_CONTACT: 'the research systems team' })('GET', '/');
     expect(told.body).toContain('Ask the research systems team to give you one');
   });
@@ -128,10 +131,12 @@ describe('the local server\'s handlers', () => {
     expect(page.body).toContain('var data = JSON.parse');
     const data = JSON.parse(page.body.match(/<script type="application\/json" id="page-data">(.*?)<\/script>/s)![1]);
     expect(data).toEqual({
-      principal: 'bugs', tokens: true, admin: true, roles: expect.arrayContaining([expect.objectContaining({ name: 'Searcher' })])
+      principal: 'bugs', showcase: true, fullRecords: true, apiUrl: 'http://localhost:3000',
+      limits: { ceiling: 2000, maxRoles: 5, pageSize: 200 },
+      tokens: true, admin: true, audit: true, roles: expect.arrayContaining([expect.objectContaining({ name: 'Searcher' })])
     });
     expect(JSON.parse((await as('daffy')('GET', '/')).body.match(/id="page-data">(.*?)<\/script>/s)![1]))
-      .toEqual({ principal: 'daffy', tokens: false, admin: false, roles: [] });
+      .toEqual(expect.objectContaining({ principal: 'daffy', showcase: true, fullRecords: false, tokens: false, admin: false, audit: false, roles: [] }));
   });
 
   it('answers /api/me with the principal, roles and actions; USER_ROLES overrides the local user\'s', async () => {
@@ -157,8 +162,9 @@ describe('the local server\'s handlers', () => {
     { method: 'POST', path: '/api/tokens', body: { label: 'matrix' }, allowed: ['bugs', 'porky'], ok: 201 },
     // No such token, answered once the gate lets the request through
     { method: 'DELETE', path: '/api/tokens/0123456789abcdef', allowed: ['bugs', 'porky'], ok: 404 },
-    // Not built yet, so not mapped: closed to everyone
-    { method: 'GET', path: '/api/audit', allowed: [] }
+    { method: 'GET', path: '/api/audit', allowed: ['bugs'] },
+    // Not a route: closed to everyone
+    { method: 'GET', path: '/api/audits', allowed: [] }
   ];
 
   it.each(['bugs', 'porky', 'daffy', 'elmer'])('lets %s through only the routes their roles allow', async user => {
@@ -431,6 +437,103 @@ describe('the local server\'s handlers', () => {
       hrn: 'hrn:hrs:lists:roles/pi', name: 'Principal Investigator', description: 'The Principal Investigator role (sample)'
     });
     expect(roles.headers.ETag).not.toBe(etag);
+  });
+
+  describe('the audit trail', () => {
+    const trail = async (request: ReturnType<typeof as>, query = '') => {
+      const answer = await request('GET', `/api/audit${query}`);
+      expect(answer.status).toBe(200);
+      return answer.json.items as any[];
+    };
+
+    it('records a search with who, the parameters (identifying values masked) and the count, never the values', async () => {
+      const bugs = as('bugs');
+      await bugs('POST', '/api/search', { lastName: 'Bunny', personType: 'student', includeInactive: true, pageSize: 50 });
+      await bugs('POST', '/api/search', { lastName: ' bunny ' });
+      await bugs('POST', '/api/search', { sourceIdentifier: 'U90000005' });
+      await bugs('POST', '/api/search', { orgName: 'Research Office' });
+      const items = await trail(bugs);
+      expect(items).toHaveLength(4);
+      const [ambiguous, byBuid, again, first] = items;
+      expect(first).toMatchObject({
+        event: 'search', via: 'ui', actor: 'bugs', status: 200, outcome: 'SUCCEEDED', results: expect.any(Number),
+        parameters: { lastName: expect.stringMatching(/^hmac:[\w-]{22}$/), personType: 'student', includeInactive: true, pageSize: 50 }
+      });
+      // The same name, however typed, masks the same, so repeats show
+      expect(again.parameters.lastName).toBe(first.parameters.lastName);
+      expect(byBuid).toMatchObject({ results: 1, parameters: { sourceIdentifier: expect.stringMatching(/^hmac:/) } });
+      expect(ambiguous).toMatchObject({ status: 400, outcome: 'REFUSED', detail: 'AMBIGUOUS_ORG', parameters: { orgName: 'Research Office' } });
+      const recorded = JSON.stringify(items);
+      for (const value of ['Bunny', 'bunny', 'U90000005']) {
+        expect(recorded).not.toContain(value);
+      }
+    });
+
+    it('keeps an unknown parameter by name only, and a cursor as given, not its value', async () => {
+      const bugs = as('bugs');
+      await bugs('POST', '/api/search', { lastName: 'Bunny', nickname: 'Bugsy', cursor: 'eyJmIjoiYWJjIn0' });
+      const [item] = await trail(bugs);
+      expect(item.parameters).toEqual({ lastName: expect.stringMatching(/^hmac:/), nickname: '(unknown parameter)', cursor: '(given)' });
+      expect(JSON.stringify(item)).not.toContain('Bugsy');
+      expect(item).toMatchObject({ status: 400, detail: 'INVALID_SEARCH' });
+    });
+
+    it('records token issues and revocations, role changes, and refusals by the gate', async () => {
+      const bugs = as('bugs');
+      const issued = (await bugs('POST', '/api/tokens', { label: 'audit' })).json.issued;
+      await bugs('DELETE', `/api/tokens/${issued.tokenId}`);
+      await bugs('PUT', '/api/access/daffy', { roles: ['Searcher', 'ApiUser'] });
+      await bugs('DELETE', '/api/access/bugs');
+      const [lastAdmin, change, revoke, issue] = await trail(bugs);
+      expect(issue).toMatchObject({ event: 'token:issue', actor: 'bugs', target: issued.tokenId, outcome: 'SUCCEEDED' });
+      expect(revoke).toMatchObject({ event: 'token:revoke', target: issued.tokenId, outcome: 'SUCCEEDED' });
+      expect(change).toMatchObject({ event: 'access:change', target: 'daffy', detail: 'roles=ApiUser' });
+      expect(lastAdmin).toMatchObject({ event: 'access:change', target: 'bugs', status: 409, outcome: 'REFUSED', detail: 'LAST_ADMIN' });
+      expect(JSON.stringify(issue)).not.toContain(issued.label);
+    });
+
+    it('records the API\'s exchanges and searches, and lists by person or event, newest first, a page at a time', async () => {
+      const porky = as('porky');
+      const token = (await porky('POST', '/api/tokens', { label: 'audit' })).json.token as string;
+      const bearer = (value: string) => ({ authorization: `Bearer ${value}` });
+      const jwt = (await porky.api('GET', '/api/v1/token/porky', bearer(token))).body;
+      await porky.api('GET', '/api/v1/token/bugs', bearer(token));
+      await porky.api('GET', '/api/v1/token/porky', bearer(token.slice(0, -3) + 'abc'));
+      // A token that doesn't exist, and a call with no JWT: not recorded
+      await porky.api('GET', '/api/v1/token/porky', bearer('rpl_0123456789abcdef_' + 'a'.repeat(43)));
+      await porky.api('POST', '/api/v1/people/search', {}, { lastName: 'Bunny' });
+      await porky.api('POST', '/api/v1/people/search', bearer(jwt), { email: 'bugs@example.edu' });
+      await porky.api('GET', '/api/v1/orgs', bearer(jwt));
+
+      // porky reads it through the access store's Admin, as the gate needs audit:read
+      await porky.services.getAccessStore().setRoles('porky', ['Admin'], 'bugs');
+      const items = await trail(porky, '?actor=porky');
+      expect(items.map(item => `${item.event} ${item.via} ${item.status}${item.detail ? ' ' + item.detail : ''}`)).toEqual([
+        'search api 200',
+        'token:exchange api 401 INVALID_TOKEN',
+        'token:exchange api 401 WRONG_USER',
+        'token:exchange api 200',
+        'token:issue ui 201'
+      ]);
+      expect(items[0]).toMatchObject({ actor: 'porky', tokenId: expect.stringMatching(/^[0-9a-f]{16}$/), parameters: { email: expect.stringMatching(/^hmac:/) } });
+
+      expect((await trail(porky, '?event=token:exchange')).map(item => item.status)).toEqual([401, 401, 200]);
+      const page = (await porky('GET', '/api/audit?limit=2')).json;
+      expect(page.items).toHaveLength(2);
+      const next = (await porky('GET', `/api/audit?limit=2&cursor=${page.cursor}`)).json;
+      expect(next.items[0].at <= page.items[1].at).toBe(true);
+      expect(next.items.map((item: any) => item.id)).not.toContain(page.items[1].id);
+      expect(await porky('GET', '/api/audit?event=nonsense')).toMatchObject({ status: 400, json: { error: 'INVALID_FILTER' } });
+      expect(await porky('GET', '/api/audit?limit=1000')).toMatchObject({ status: 400, json: { error: 'INVALID_LIMIT' } });
+    });
+
+    it('never fails a request when the audit can\'t be written', async () => {
+      const bugs = as('bugs');
+      const error = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+      jest.spyOn(bugs.services.getAuditStore(), 'append').mockRejectedValue(new Error('the table is gone'));
+      expect((await bugs('POST', '/api/search', { lastName: 'Bunny' })).status).toBe(200);
+      expect(error).toHaveBeenCalledWith('Couldn\'t record a search by bugs in the audit trail: Error');
+    });
   });
 
   describe('in Lambda', () => {

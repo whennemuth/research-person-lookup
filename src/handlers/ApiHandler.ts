@@ -10,14 +10,18 @@
  * Every request a token makes, exchanges and calls alike, counts against its rate limit: over it gives 429 with
  * Retry-After. A revoked token's JWTs work until they expire (at most the JWT lifetime): the price of no table read
  * on each call.
+ *
+ * The audit records each exchange of a token that exists and each search with a verified JWT, refused or not, but not
+ * a 429 (the rate table counts those) or a request with no verified token or JWT (an open endpoint's noise).
  */
 import { JwtRejected, verifyApiJwt } from '../api/ApiJwt';
 import { bearerOf, exchange } from '../api/Exchange';
 import { checkRate } from '../api/RateLimit';
+import { auditedParameters, errorCodeOf, record, searchCounts } from '../audit/Audit';
 import { Action, ROLES, actionsOf } from '../authorization/Roles';
 import { LambdaFunctionUrlEvent, LambdaFunctionUrlResult } from '../platform/handlers/LambdaTypes';
 import { ServiceProvider } from '../services/ServiceProvider';
-import { describe, headerOf, json, picklistResponse, searchResponse } from './Responses';
+import { bodyOf, describe, headerOf, json, picklistResponse, searchResponse } from './Responses';
 
 const TOKEN_PATH = /^\/api\/v1\/token\/([^/]+)$/;
 
@@ -74,13 +78,25 @@ export const handler = async (event: LambdaFunctionUrlEvent): Promise<LambdaFunc
     }
     const known = ROLES.map(role => role.name);
     const actions = actionsOf(claims.roles.filter(role => known.includes(role)));
-    if (!actions.includes(action)) {
-      return json(403, { error: 'FORBIDDEN', action, message: `The token's roles (${claims.roles.join(', ') || 'none'}) don't grant ${action}` });
+    const isSearch = path === '/api/v1/people/search';
+    const response = actions.includes(action)
+      ? isSearch ? await searchResponse(event, actions.includes('person:full')) : await picklistResponse(event, path === '/api/v1/orgs' ? 'orgs' : 'roles')
+      : json(403, { error: 'FORBIDDEN', action, message: `The token's roles (${claims.roles.join(', ') || 'none'}) don't grant ${action}` });
+    if (isSearch) {
+      const status = response.statusCode;
+      let body: unknown;
+      try {
+        body = JSON.parse(bodyOf(event) || '');
+      } catch {
+        body = undefined;
+      }
+      await record(ServiceProvider.getAuditStore(), {
+        event: 'search', via: 'api', actor: claims.sub, tokenId: claims.tid, status,
+        parameters: auditedParameters(body, ServiceProvider.getAuditMasker()), ...searchCounts(status, response.body),
+        ...(status >= 300 && { detail: errorCodeOf(response.body) })
+      });
     }
-    if (path === '/api/v1/people/search') {
-      return await searchResponse(event, actions.includes('person:full'));
-    }
-    return await picklistResponse(event, path === '/api/v1/orgs' ? 'orgs' : 'roles');
+    return response;
   } catch (error) {
     console.error(`${method} ${path} failed: ${describe(error)}`);
     return json(500, { error: 'FAILED', message: 'The request failed' });
@@ -105,6 +121,12 @@ const exchangeResponse = async (event: LambdaFunctionUrlEvent, rawUserId: string
     settings: ServiceProvider.getApiSettings(),
     now: new Date()
   });
+  if (result.status !== 429 && result.owner) {
+    await record(ServiceProvider.getAuditStore(), {
+      event: 'token:exchange', via: 'api', actor: result.owner, tokenId: result.tokenId, status: result.status,
+      ...(result.status !== 200 && { detail: result.error })
+    });
+  }
   if (result.status === 200) {
     return { statusCode: 200, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' }, body: result.jwt };
   }

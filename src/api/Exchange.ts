@@ -6,7 +6,7 @@
  * A token that doesn't verify (malformed, unknown, wrong secret) gets one refusal that says no more. Once the secret
  * is proven, the caller holds the token, so the refusal names why: revoked, expired, another user's, or an owner who
  * no longer holds a role allowing API tokens. Only a proven token counts against the rate limit, so no one can spend
- * another's.
+ * another's. A refusal of a token that exists carries its id and owner, for the audit, never in the response.
  */
 import { actionsOf } from '../authorization/Roles';
 import { RoleSource } from '../authorization/Gate';
@@ -28,7 +28,7 @@ export const DEFAULT_JWT_LIFETIME_MINUTES = 60;
 
 export type ExchangeResult =
   | { status: 200; jwt: string; owner: string; tokenId: string }
-  | { status: 401 | 429; error: string; message: string; retryAfterSeconds?: number; tokenId?: string };
+  | { status: 401 | 429; error: string; message: string; retryAfterSeconds?: number; tokenId?: string; owner?: string };
 
 const REFUSED = { status: 401 as const, error: 'INVALID_TOKEN', message: 'The API token was refused' };
 
@@ -52,25 +52,28 @@ export const exchange = async (params: {
     return REFUSED;
   }
   const record = await tokens.get(parsed.tokenId);
-  if (!record || !secretMatches(parsed.secret, record)) {
+  if (!record) {
     return REFUSED;
   }
-  const tokenId = record.tokenId;
+  const { tokenId, owner } = record;
+  if (!secretMatches(parsed.secret, record)) {
+    return { ...REFUSED, tokenId, owner };
+  }
   const limit = await checkRate(rate, tokenId, now, settings.requestsPerMinute);
   if (!limit.allowed) {
-    return { status: 429, error: 'RATE_LIMITED', message: `More than ${settings.requestsPerMinute} requests this minute`, retryAfterSeconds: limit.retryAfterSeconds, tokenId };
+    return { status: 429, error: 'RATE_LIMITED', message: `More than ${settings.requestsPerMinute} requests this minute`, retryAfterSeconds: limit.retryAfterSeconds, tokenId, owner };
   }
   const status = statusOf(record, now);
   if (status !== 'active') {
-    return { status: 401, error: status === 'revoked' ? 'TOKEN_REVOKED' : 'TOKEN_EXPIRED', message: `The API token is ${status}`, tokenId };
+    return { status: 401, error: status === 'revoked' ? 'TOKEN_REVOKED' : 'TOKEN_EXPIRED', message: `The API token is ${status}`, tokenId, owner };
   }
   const user = PrincipalResolver.resolve(params.userId);
   if (!user.ok || user.buPrincipal !== record.owner) {
-    return { status: 401, error: 'WRONG_USER', message: 'The API token is not this user\'s', tokenId };
+    return { status: 401, error: 'WRONG_USER', message: 'The API token is not this user\'s', tokenId, owner };
   }
   const ownerRoles = (await roles.getRoles(record.owner)).filter(role => knownRoles.includes(role));
   if (!actionsOf(ownerRoles).includes('tokens:own')) {
-    return { status: 401, error: 'NO_API_ROLE', message: 'The token\'s owner no longer holds a role allowing API tokens', tokenId };
+    return { status: 401, error: 'NO_API_ROLE', message: 'The token\'s owner no longer holds a role allowing API tokens', tokenId, owner };
   }
   await tokens.update(tokenId, { lastUsedAt: now.toISOString() });
   const iat = Math.floor(now.getTime() / 1000);
