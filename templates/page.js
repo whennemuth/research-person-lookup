@@ -527,20 +527,89 @@
     var result = document.getElementById('assign-result');
     var choices = document.getElementById('role-choices');
 
+    /* The roles the person was given, as against the ones a chosen role includes */
+    var chosen = [];
+
     data.roles.forEach(function (role) {
-      var label = el('label');
+      var label = el('label', null, { 'data-role': role.name });
       label.appendChild(el('input', null, { type: 'checkbox', name: 'role', value: role.name }));
       label.appendChild(document.createTextNode(' '));
       label.appendChild(el('strong', role.name));
+      label.appendChild(el('span', null, { class: 'included-in', 'data-included': role.name }));
       label.appendChild(document.createTextNode(': ' + role.description));
       choices.appendChild(label);
     });
 
+    /*
+     * covers(by, role): whether role `by` includes role `role`, by the server's rule (pruneCoveredRoles() in
+     * src/authorization/Roles.ts, after the fargate dashboard's): it grants every action `role` does, and more, or the
+     * same and comes later
+     */
+    var order = data.roles.map(function (role) { return role.name; });
+    var actionsOf = {};
+    data.roles.forEach(function (role) { actionsOf[role.name] = role.actions; });
+    function covers(by, role) {
+      var mine = actionsOf[role];
+      var theirs = actionsOf[by];
+      if (!mine || !theirs || by === role || mine.some(function (action) { return theirs.indexOf(action) < 0; })) {
+        return false;
+      }
+      return theirs.length > mine.length || order.indexOf(by) > order.indexOf(role);
+    }
+
+    /* The roles to save: those chosen, less the ones another chosen role includes */
+    function kept(names) {
+      var known = order.filter(function (name) { return names.indexOf(name) >= 0; });
+      return known.filter(function (role) {
+        return !known.some(function (by) { return covers(by, role); });
+      });
+    }
+
+    /* Each role a kept role includes, chosen or not, with the kept role including it */
+    function includedIn(keptRoles) {
+      var included = {};
+      order.forEach(function (name) {
+        var by = keptRoles.filter(function (role) { return covers(role, name); })[0];
+        if (by) {
+          included[name] = by;
+        }
+      });
+      return included;
+    }
+
+    /* Show every role a chosen role includes as checked, disabled, faded and "included in <role>"; free the rest */
+    function applyCoverage() {
+      var coveredBy = includedIn(kept(chosen));
+      Array.prototype.forEach.call(form.querySelectorAll('input[name="role"]'), function (box) {
+        var coverer = coveredBy[box.value];
+        box.disabled = !!coverer;
+        box.checked = !!coverer || chosen.indexOf(box.value) >= 0;
+        box.parentNode.classList.toggle('included', !!coverer);
+        form.querySelector('[data-included="' + box.value + '"]').textContent = coverer ? ' (included in ' + coverer + ')' : '';
+      });
+    }
+
+    choices.addEventListener('change', function (event) {
+      var box = event.target;
+      if (box.name !== 'role' || box.disabled) {
+        return;
+      }
+      chosen = chosen.filter(function (name) { return name !== box.value; });
+      if (box.checked) {
+        chosen.push(box.value);
+      }
+      applyCoverage();
+    });
+
+    form.addEventListener('reset', function () {
+      chosen = [];
+      setTimeout(applyCoverage);
+    });
+
     function edit(assignment) {
       form.elements.principal.value = assignment.principal;
-      Array.prototype.forEach.call(form.querySelectorAll('input[name="role"]'), function (box) {
-        box.checked = assignment.roles.indexOf(box.value) >= 0;
-      });
+      chosen = assignment.roles.slice();
+      applyCoverage();
       form.elements.principal.focus();
     }
 
@@ -566,7 +635,12 @@
       assignments.forEach(function (assignment) {
         var row = el('tr');
         row.appendChild(el('td', assignment.principal));
-        row.appendChild(el('td', assignment.roles.join(', ')));
+        var held = el('td', assignment.roles.join(', '));
+        var includes = Object.keys(includedIn(kept(assignment.roles)));
+        if (includes.length) {
+          held.appendChild(el('span', ' (includes ' + includes.join(', ') + ')', { class: 'included-note' }));
+        }
+        row.appendChild(held);
         row.appendChild(el('td', assignment.assignedBy));
         row.appendChild(el('td', when(assignment.assignedAt)));
         var actions = el('td', null, { class: 'actions' });
@@ -593,9 +667,8 @@
     form.addEventListener('submit', async function (event) {
       event.preventDefault();
       var principal = form.elements.principal.value.trim();
-      var roles = Array.prototype.filter.call(form.querySelectorAll('input[name="role"]'), function (box) {
-        return box.checked;
-      }).map(function (box) { return box.value; });
+      // Only the roles chosen, not the ones they include: the server would drop those anyway
+      var roles = kept(chosen);
       try {
         var saved = await call('PUT', '/api/access/' + encodeURIComponent(principal), { roles: roles });
         var dropped = saved.pruned.map(function (p) { return p.role + ' (' + p.coveredBy + ' covers it)'; });

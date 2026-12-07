@@ -149,7 +149,8 @@
       <form id="assign">
         <label>Person <input name="principal" autocomplete="off" placeholder="buPrincipal or id@bu.edu" required></label>
         <fieldset id="role-choices"><legend>Roles</legend></fieldset>
-        <p class="hint">Saving replaces the person's roles; none removes them. A role another chosen role covers is dropped.</p>
+        <p class="hint">Saving replaces the person's roles; none removes them. A role includes the ones below it: choosing
+          it checks and locks them.</p>
         <button type="submit">Save</button>
       </form>
       <p id="assign-result" role="status"></p>

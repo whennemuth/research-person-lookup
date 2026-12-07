@@ -23,6 +23,9 @@ table#token-table:not(.all-tokens) .owner-column { display: none; }
 form#assign input[name="principal"] { width: 18rem; }
 fieldset { border: 1px solid #ddd; border-radius: 6px; }
 fieldset label { display: block; }
+/* A role a chosen role includes: checked, disabled and faded, "included in Admin" */
+fieldset label.included { opacity: .5; cursor: default; }
+.included-in, .included-note { color: #666; font-size: .85rem; }
 .hint { color: #666; font-size: .85rem; }
 .error { color: #a33; }
 .local { margin-top: 2rem; border-top: 1px dashed #ccc; font-size: .9rem; }

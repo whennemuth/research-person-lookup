@@ -241,7 +241,7 @@ const page = async (access: Access): Promise<string> => {
     tokens: access.may('tokens:own'),
     admin: access.may('access:admin'),
     audit: access.may('audit:read'),
-    roles: access.may('access:admin') ? ROLES.map(role => ({ name: role.name, description: role.description })) : []
+    roles: access.may('access:admin') ? ROLES.map(role => ({ name: role.name, description: role.description, actions: [...role.actions] })) : []
   };
   return ServiceProvider.getTemplates().renderPage(view, pageData);
 };
