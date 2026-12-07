@@ -39,6 +39,13 @@ the checks are in [README.md](README.md); read the section you need. Workspace-w
   while `src/templates/TemplateConstants.ts` is out of date. `templates/*.js` is un-ignored in `.gitignore` (the repo
   ignores `*.js` as compiled output).
 - **Every `/api` route needs a mapping in `src/authorization/Gate.ts`**: an unmapped one is refused for everyone.
+  `/api/v1/*` is the API handler's and passes no gate: `src/handlers/ApiHandler.ts` maps its own routes to actions.
+- **The API checks a JWT without reading a table**, so a revoked token's JWTs work until they expire (at most
+  `API_JWT_LIFETIME_MINUTES`); the exchange is where a token is checked.
+- **The exchange answers in Huron's shape** (`GET /api/v1/token/{userId}`, the JWT as plain text) so
+  integration-huron-person's `AuthToken` works against it: a test drives `AuthToken` over HTTP, keep it passing.
+- **Never keep or log an API token's secret**: only its SHA-256 hash is stored, and the token is answered once.
+- Locally, the JWT signing key is made at start-up and tokens live in memory: a restart forgets both.
 - Directory-specific gotchas: [scripts/CLAUDE.md](scripts/CLAUDE.md).
 
 ## Related projects

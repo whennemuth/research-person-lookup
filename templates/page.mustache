@@ -43,7 +43,29 @@
     {{#tokens}}
     <section class="tab" id="tab-tokens" role="tabpanel">
       <h2>API tokens</h2>
-      <p>Issuing and revoking API tokens isn't built yet.</p>
+      <p>A program calls the API with a JWT, which it gets by exchanging an API token. Each JWT works for an hour at
+        most. The API is at <code id="api-url"></code>. To exchange a token, use integration-huron-person's
+        <code>AuthToken</code>, with the API's URL as <code>baseUrl</code> and <code>/api/v1/token/</code> as
+        <code>loginSvcPath</code>, or:</p>
+      <pre id="api-example"></pre>
+
+      <h2>Issue a token</h2>
+      <form id="issue">
+        <label>Label <input name="label" maxlength="100" autocomplete="off" placeholder="what it's for" required></label>
+        <label>Expires <input name="expiresAt" type="date"> <span class="hint">(leave empty for a token that never expires)</span></label>
+        <button type="submit">Issue</button>
+      </form>
+      <div id="issued" hidden>
+        <p><strong>Copy this token now. It won't be shown again.</strong></p>
+        <p><code id="issued-token"></code> <button type="button" id="copy-token">Copy</button></p>
+      </div>
+      <p id="token-result" role="status"></p>
+
+      <h2 id="tokens-heading">Your tokens</h2>
+      <table class="assignments" id="token-table">
+        <thead><tr><th class="owner-column">Owner</th><th>Label</th><th>Created</th><th>Expires</th><th>Last used</th><th>Status</th><th></th></tr></thead>
+        <tbody id="tokens"><tr><td colspan="7">Loading&hellip;</td></tr></tbody>
+      </table>
     </section>
     {{/tokens}}
 

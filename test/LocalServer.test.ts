@@ -22,6 +22,7 @@ type Loaded = {
   ui: typeof import('../src/handlers/UiHandler');
   api: typeof import('../src/handlers/ApiHandler');
   server: typeof import('../src/platform/local/LocalServer');
+  services: typeof import('../src/services/ServiceProvider').ServiceProvider;
   signIn: InstanceType<typeof import('../scripts/LocalSignIn').LocalSignIn>;
 };
 
@@ -38,6 +39,7 @@ const load = (overrides: Record<string, string | undefined> = {}): Loaded => {
       ui: require('../src/handlers/UiHandler'),
       api: require('../src/handlers/ApiHandler'),
       server: require('../src/platform/local/LocalServer'),
+      services: require('../src/services/ServiceProvider').ServiceProvider,
       signIn
     };
   });
@@ -65,20 +67,37 @@ describe('the local server\'s handlers', () => {
   });
 
   /** Requests as one sample user, on one server: its in-memory stores last from request to request */
+  const answerOf = (result: Awaited<ReturnType<Loaded['ui']['handler']>>): Answer => {
+    const isJson = `${result.headers?.['Content-Type'] ?? ''}`.startsWith('application/json') && !!result.body;
+    return { status: result.statusCode, body: result.body ?? '', json: isJson ? JSON.parse(result.body!) : undefined, headers: result.headers ?? {} };
+  };
+
+  const requestOf = (method: string, path: string, body?: unknown, headers: Record<string, string> = {}): LambdaFunctionUrlEvent => {
+    const request: LambdaFunctionUrlEvent = {
+      ...event(method, path),
+      ...(body === undefined ? {} : { body: typeof body === 'string' ? body : JSON.stringify(body) })
+    };
+    Object.assign(request.headers, headers);
+    return request;
+  };
+
+  /**
+   * Requests as one sample user, on one server: its in-memory stores last from request to request. `.api` sends a
+   * request to the API handler on the same server (no sign-in), and `.services` is its ServiceProvider.
+   */
   const as = (user: string, overrides: Record<string, string | undefined> = {}) => {
     setEnvironment({ USER_PRINCIPAL: user, ...overrides });
-    const { ui, signIn } = load({ USER_PRINCIPAL: user });
-    return async (method: string, path: string, body?: unknown, headers: Record<string, string> = {}): Promise<Answer> => {
-      const request: LambdaFunctionUrlEvent = {
-        ...event(method, path),
-        ...(body === undefined ? {} : { body: typeof body === 'string' ? body : JSON.stringify(body) })
-      };
-      Object.assign(request.headers, headers);
-      signIn.decorate(request);
-      const result = await ui.handler(request);
-      const isJson = `${result.headers?.['Content-Type'] ?? ''}`.startsWith('application/json') && !!result.body;
-      return { status: result.statusCode, body: result.body ?? '', json: isJson ? JSON.parse(result.body!) : undefined, headers: result.headers ?? {} };
+    const { ui, api, services, signIn } = load({ USER_PRINCIPAL: user });
+    const request = async (method: string, path: string, body?: unknown, headers: Record<string, string> = {}): Promise<Answer> => {
+      const sent = requestOf(method, path, body, headers);
+      signIn.decorate(sent);
+      return answerOf(await ui.handler(sent));
     };
+    return Object.assign(request, {
+      api: async (method: string, path: string, headers: Record<string, string> = {}, body?: unknown): Promise<Answer> =>
+        answerOf(await api.handler(requestOf(method, path, body, headers))),
+      services
+    });
   };
 
   const quietly = () => jest.spyOn(console, 'log').mockImplementation(() => undefined);
@@ -108,8 +127,11 @@ describe('the local server\'s handlers', () => {
     expect(page.body).toMatch(/<style>body \{/);
     expect(page.body).toContain('var data = JSON.parse');
     const data = JSON.parse(page.body.match(/<script type="application\/json" id="page-data">(.*?)<\/script>/s)![1]);
-    expect(data).toEqual({ admin: true, roles: expect.arrayContaining([expect.objectContaining({ name: 'Searcher' })]) });
-    expect(JSON.parse((await as('daffy')('GET', '/')).body.match(/id="page-data">(.*?)<\/script>/s)![1])).toEqual({ admin: false, roles: [] });
+    expect(data).toEqual({
+      principal: 'bugs', tokens: true, admin: true, roles: expect.arrayContaining([expect.objectContaining({ name: 'Searcher' })])
+    });
+    expect(JSON.parse((await as('daffy')('GET', '/')).body.match(/id="page-data">(.*?)<\/script>/s)![1]))
+      .toEqual({ principal: 'daffy', tokens: false, admin: false, roles: [] });
   });
 
   it('answers /api/me with the principal, roles and actions; USER_ROLES overrides the local user\'s', async () => {
@@ -121,7 +143,7 @@ describe('the local server\'s handlers', () => {
   });
 
   /** Every route, and who the gate lets through */
-  const ROUTE_CASES: { method: string; path: string; body?: unknown; allowed: string[] }[] = [
+  const ROUTE_CASES: { method: string; path: string; body?: unknown; allowed: string[]; ok?: number }[] = [
     { method: 'GET', path: '/', allowed: ['bugs', 'porky', 'daffy', 'elmer'] },
     { method: 'GET', path: '/api/me', allowed: ['bugs', 'porky', 'daffy', 'elmer'] },
     { method: 'POST', path: '/api/search', body: { lastName: 'Bunny' }, allowed: ['bugs', 'porky', 'daffy'] },
@@ -131,8 +153,11 @@ describe('the local server\'s handlers', () => {
     { method: 'GET', path: '/api/access/daffy', allowed: ['bugs'] },
     { method: 'PUT', path: '/api/access/daffy', body: { roles: ['Searcher'] }, allowed: ['bugs'] },
     { method: 'DELETE', path: '/api/access/elmer', allowed: ['bugs'] },
+    { method: 'GET', path: '/api/tokens', allowed: ['bugs', 'porky'] },
+    { method: 'POST', path: '/api/tokens', body: { label: 'matrix' }, allowed: ['bugs', 'porky'], ok: 201 },
+    // No such token, answered once the gate lets the request through
+    { method: 'DELETE', path: '/api/tokens/0123456789abcdef', allowed: ['bugs', 'porky'], ok: 404 },
     // Not built yet, so not mapped: closed to everyone
-    { method: 'GET', path: '/api/tokens', allowed: [] },
     { method: 'GET', path: '/api/audit', allowed: [] }
   ];
 
@@ -143,7 +168,7 @@ describe('the local server\'s handlers', () => {
     for (const { method, path, body } of ROUTE_CASES) {
       statuses.push(`${method} ${path} ${(await request(method, path, body)).status}`);
     }
-    expect(statuses).toEqual(ROUTE_CASES.map(({ method, path, allowed }) => `${method} ${path} ${allowed.includes(user) ? 200 : 403}`));
+    expect(statuses).toEqual(ROUTE_CASES.map(({ method, path, allowed, ok }) => `${method} ${path} ${allowed.includes(user) ? ok ?? 200 : 403}`));
   });
 
   it('answers a known route asked with another method 405, naming the methods it takes', async () => {
@@ -206,15 +231,165 @@ describe('the local server\'s handlers', () => {
     expect(result.statusCode).toBe(401);
   });
 
-  it('sends /api/v1 to the API handler, which is not built yet', async () => {
+  it('sends /api/v1 to the API handler', async () => {
     setEnvironment();
-    const { api, server } = load();
+    const { server } = load();
     expect(server.isApiPath('/api/v1')).toBe(true);
     expect(server.isApiPath('/api/v1/people/search')).toBe(true);
     expect(server.isApiPath('/api/v10')).toBe(false);
     expect(server.isApiPath('/api/me')).toBe(false);
-    const result = await api.handler(event('POST', '/api/v1/people/search'));
-    expect(result.statusCode).toBe(501);
+  });
+
+  describe('API tokens and the API', () => {
+    const bearer = (value: string) => ({ authorization: `Bearer ${value}` });
+
+    /** porky (ApiUser) issues a token on the tokens tab */
+    const issued = async (overrides: Record<string, string | undefined> = {}, body: unknown = { label: 'nightly sync' }) => {
+      const porky = as('porky', overrides);
+      const answer = await porky('POST', '/api/tokens', body);
+      expect(answer.status).toBe(201);
+      return { porky, token: answer.json.token as string, issued: answer.json.issued };
+    };
+
+    it('gives the token once, and keeps only a hash of its secret', async () => {
+      const { porky, token, issued: view } = await issued();
+      expect(token).toMatch(/^rpl_[0-9a-f]{16}_[A-Za-z0-9_-]{43}$/);
+      expect(view).toMatchObject({ owner: 'porky', label: 'nightly sync', status: 'active' });
+      expect(view.secretHash).toBeUndefined();
+      const secret = token.split('_').slice(2).join('_');
+      const listed = await porky('GET', '/api/tokens');
+      expect(listed.json).toMatchObject({ apiUrl: 'http://localhost:3000', all: false, tokens: [{ tokenId: view.tokenId }] });
+      expect(listed.body).not.toContain(secret);
+      expect(listed.body).not.toContain('secretHash');
+      const stored = await porky.services.getTokenStore().get(view.tokenId);
+      expect(JSON.stringify(stored)).not.toContain(secret);
+      expect(stored!.secretHash).toHaveLength(43);
+    });
+
+    it('exchanges a token for a JWT that searches and reads the picklists', async () => {
+      const { porky, token, issued: view } = await issued();
+      const exchanged = await porky.api('GET', '/api/v1/token/porky', bearer(token));
+      expect(exchanged).toMatchObject({ status: 200, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' } });
+      const jwt = exchanged.body;
+      const claims = JSON.parse(Buffer.from(jwt.split('.')[1], 'base64url').toString());
+      expect(claims).toMatchObject({ sub: 'porky', tid: view.tokenId, roles: ['ApiUser'], iss: 'http://localhost:3000', aud: 'http://localhost:3000' });
+      expect(claims.exp - claims.iat).toBe(60 * 60);
+      expect((await porky.services.getTokenStore().get(view.tokenId))!.lastUsedAt).toBeDefined();
+
+      // An email or a userId with a trailing slash names the same person
+      expect((await porky.api('GET', '/api/v1/token/porky%40bu.edu/', bearer(token))).status).toBe(200);
+
+      const search = await porky.api('POST', '/api/v1/people/search', bearer(jwt), { sourceIdentifier: 'U90000005' });
+      expect(search.status).toBe(200);
+      // ApiUser grants person:full
+      expect(search.json.person).toMatchObject({ hrn: 'hrn:hrs:persons:sample-5' });
+      quietly();
+      expect((await porky.api('GET', '/api/v1/orgs', bearer(jwt))).json.orgs).toHaveLength(12);
+      expect((await porky.api('GET', '/api/v1/roles', bearer(jwt))).status).toBe(200);
+    });
+
+    it('refuses a token that is wrong, another user\'s, revoked, expired or whose owner lost ApiUser', async () => {
+      const { porky, token, issued: view } = await issued();
+      const exchange = (value: string | undefined, user = 'porky') =>
+        porky.api('GET', `/api/v1/token/${user}`, value === undefined ? {} : bearer(value));
+      const refusal = async (value: string | undefined, user?: string) => {
+        const answer = await exchange(value, user);
+        expect(answer.headers['WWW-Authenticate']).toBe('Bearer');
+        return `${answer.status} ${answer.json.error}`;
+      };
+      expect(await refusal(undefined)).toBe('401 INVALID_TOKEN');
+      expect(await refusal('not-a-token')).toBe('401 INVALID_TOKEN');
+      expect(await refusal(token.slice(0, -2) + (token.endsWith('AA') ? 'BB' : 'AA'))).toBe('401 INVALID_TOKEN');
+      expect(await refusal(token.replace(view.tokenId, '0123456789abcdef'))).toBe('401 INVALID_TOKEN');
+      expect(await refusal(token, 'bugs')).toBe('401 WRONG_USER');
+      expect((await porky.api('POST', '/api/v1/token/porky', bearer(token))).status).toBe(405);
+
+      await porky.services.getAccessStore().setRoles('porky', ['Searcher'], 'bugs');
+      expect(await refusal(token)).toBe('401 NO_API_ROLE');
+      await porky.services.getAccessStore().setRoles('porky', ['ApiUser'], 'bugs');
+      expect((await exchange(token)).status).toBe(200);
+
+      // An expired token: one written with an expiry already past
+      const { newToken } = require('../src/api/ApiTokens') as typeof import('../src/api/ApiTokens');
+      const old = newToken({ owner: 'porky', label: 'old', expiresAt: '2020-01-01T00:00:00.000Z', now: new Date('2019-01-01') });
+      await porky.services.getTokenStore().put(old.record);
+      expect(await refusal(old.token)).toBe('401 TOKEN_EXPIRED');
+
+      expect((await porky('DELETE', `/api/tokens/${view.tokenId}`)).json.token).toMatchObject({ status: 'revoked', revokedBy: 'porky' });
+      expect(await refusal(token)).toBe('401 TOKEN_REVOKED');
+    });
+
+    it('ends a JWT no later than its token, and lets a revoked token\'s JWTs run out', async () => {
+      const soon = new Date(Date.now() + 10 * 60 * 1000).toISOString();
+      const { porky, token, issued: view } = await issued({}, { label: 'short', expiresAt: soon });
+      const jwt = (await porky.api('GET', '/api/v1/token/porky', bearer(token))).body;
+      const claims = JSON.parse(Buffer.from(jwt.split('.')[1], 'base64url').toString());
+      expect(claims.exp).toBe(Math.floor(Date.parse(soon) / 1000));
+      await porky('DELETE', `/api/tokens/${view.tokenId}`);
+      quietly();
+      // No table read on each call: the JWT works until it expires
+      expect((await porky.api('GET', '/api/v1/roles', bearer(jwt))).status).toBe(200);
+    });
+
+    it('refuses an API call without a JWT, with a forged or expired one, or for an action its roles lack', async () => {
+      const { porky } = await issued();
+      const { generateSigningKey, signApiJwt } = require('../src/api/ApiJwt') as typeof import('../src/api/ApiJwt');
+      const settings = porky.services.getApiSettings();
+      const now = Math.floor(Date.now() / 1000);
+      const claims = { sub: 'porky', tid: '0123456789abcdef', roles: ['ApiUser'], iat: now, exp: now + 600, iss: settings.url, aud: settings.url };
+      const call = async (jwt?: string) => {
+        const answer = await porky.api('GET', '/api/v1/roles', jwt ? bearer(jwt) : {});
+        return `${answer.status} ${answer.json?.error ?? ''}`.trim();
+      };
+      quietly();
+      expect(await call()).toBe('401 NO_TOKEN');
+      expect(await call('a.b.c')).toBe('401 INVALID_JWT');
+      // Signed by another key with the same id
+      expect(await call(signApiJwt(claims, generateSigningKey('local')))).toBe('401 INVALID_JWT');
+      expect(await call(signApiJwt(claims, generateSigningKey('other')))).toBe('401 INVALID_JWT');
+      expect(await call(signApiJwt({ ...claims, iat: now - 7200, exp: now - 3600 }, settings.key))).toBe('401 INVALID_JWT');
+      expect(await call(signApiJwt({ ...claims, aud: 'https://elsewhere' }, settings.key))).toBe('401 INVALID_JWT');
+      expect(await call(signApiJwt(claims, settings.key))).toBe('200');
+      // A role the service doesn't know grants nothing
+      expect(await call(signApiJwt({ ...claims, roles: ['Overlord'] }, settings.key))).toBe('403 FORBIDDEN');
+      const searcher = signApiJwt({ ...claims, roles: ['Searcher'] }, settings.key);
+      const search = await porky.api('POST', '/api/v1/people/search', bearer(searcher), { sourceIdentifier: 'U90000005' });
+      expect(search.status).toBe(200);
+      expect(search.json.person).toBeUndefined();
+      expect((await porky.api('GET', '/api/v1/nothing', bearer(searcher))).status).toBe(404);
+      expect(await porky.api('DELETE', '/api/v1/orgs', bearer(searcher))).toMatchObject({ status: 405, headers: { Allow: 'GET' } });
+    });
+
+    it('limits a token\'s requests per minute, exchanges and calls alike', async () => {
+      // Pinned inside one minute, so the count can't roll over mid-test
+      jest.useFakeTimers({ now: new Date('2026-12-07T12:00:05Z'), doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] });
+      try {
+        const { porky, token } = await issued({ RATE_LIMIT_PER_MINUTE: '3' });
+        const jwt = (await porky.api('GET', '/api/v1/token/porky', bearer(token))).body;
+        quietly();
+        expect((await porky.api('GET', '/api/v1/roles', bearer(jwt))).status).toBe(200);
+        expect((await porky.api('GET', '/api/v1/roles', bearer(jwt))).status).toBe(200);
+        expect(await porky.api('GET', '/api/v1/roles', bearer(jwt))).toMatchObject({ status: 429, json: { error: 'RATE_LIMITED' }, headers: { 'Retry-After': '55' } });
+        expect((await porky.api('GET', '/api/v1/token/porky', bearer(token))).status).toBe(429);
+        jest.setSystemTime(new Date('2026-12-07T12:01:00Z'));
+        expect((await porky.api('GET', '/api/v1/roles', bearer(jwt))).status).toBe(200);
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it('refuses a bad label or expiry, and more than the most active tokens one person may hold', async () => {
+      const porky = as('porky');
+      expect(await porky('POST', '/api/tokens', 'label=x')).toMatchObject({ status: 400, json: { error: 'INVALID_REQUEST' } });
+      expect((await porky('POST', '/api/tokens', { label: '  ' })).status).toBe(400);
+      expect((await porky('POST', '/api/tokens', { label: 'x'.repeat(101) })).status).toBe(400);
+      expect((await porky('POST', '/api/tokens', { label: 'x', expiresAt: '2020-01-01' })).json.message).toBe('expiresAt must be in the future');
+      expect((await porky('POST', '/api/tokens', { label: 'x', expiresAt: 'soon' })).status).toBe(400);
+      for (let i = 0; i < 10; i++) {
+        expect((await porky('POST', '/api/tokens', { label: `token ${i}` })).status).toBe(201);
+      }
+      expect(await porky('POST', '/api/tokens', { label: 'one too many' })).toMatchObject({ status: 409, json: { error: 'TOO_MANY_TOKENS' } });
+    });
   });
 
   it('searches the sample people, with whole records only for roles granting person:full', async () => {

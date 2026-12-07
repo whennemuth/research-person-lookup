@@ -14,7 +14,12 @@ h2 { font-size: 1.1rem; margin-top: 1.5rem; }
 table.assignments { border-collapse: collapse; width: 100%; font-size: .9rem; }
 table.assignments th, table.assignments td { text-align: left; padding: .3rem .5rem; border-bottom: 1px solid #eee; }
 table.assignments td.actions { white-space: nowrap; text-align: right; }
-form#assign label { display: block; margin-bottom: .5rem; }
+form#assign label, form#issue label { display: block; margin-bottom: .5rem; }
+form#issue input[name="label"] { width: 18rem; }
+pre { background: #f6f6f6; border-radius: 6px; padding: .5rem .75rem; overflow-x: auto; font-size: .85rem; }
+#issued { border: 1px solid #9c6; background: #f4fbef; border-radius: 6px; padding: 0 1rem; }
+#issued code { word-break: break-all; }
+table#token-table:not(.all-tokens) .owner-column { display: none; }
 form#assign input[name="principal"] { width: 18rem; }
 fieldset { border: 1px solid #ddd; border-radius: 6px; }
 fieldset label { display: block; }

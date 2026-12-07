@@ -10,6 +10,10 @@
  * table (src/authorization/) and the page's templates. Each store joins as its phase adds it, with an interface, an
  * in-memory implementation and a DynamoDB one.
  */
+import { ApiSigningKey, generateSigningKey, signingKeyFromPem } from '../api/ApiJwt';
+import { DynamoDbTokenStore, InMemoryTokenStore, TokenStore } from '../api/ApiTokens';
+import { ApiSettings, DEFAULT_JWT_LIFETIME_MINUTES } from '../api/Exchange';
+import { DynamoDbRateStore, InMemoryRateStore, RateStore, requestsPerMinute } from '../api/RateLimit';
 import { AccessStore, DynamoDbAccessStore, InMemoryAccessStore } from '../authorization/AccessStore';
 import { Gate } from '../authorization/Gate';
 import { ROLES } from '../authorization/Roles';
@@ -33,6 +37,14 @@ export const LOCAL_LANDSCAPE = 'local';
 /** Who the search asks */
 export type Sources = 'sample' | 'live';
 
+/** The API's URL (deployed, its Function URL, which the stack publishes); locally, the local server's */
+export const API_URL = 'API_URL';
+/** The JWTs' signing key: PEM, and its id (deployed, from the service's secret) */
+export const API_JWT_PRIVATE_KEY = 'API_JWT_PRIVATE_KEY';
+export const API_JWT_KID = 'API_JWT_KID';
+/** The JWTs' lifetime in minutes, which the stack sets from the context's API_AUTH.jwtLifetimeMinutes */
+export const API_JWT_LIFETIME_MINUTES = 'API_JWT_LIFETIME_MINUTES';
+
 /** How long a Lambda keeps the units and roles it read before reading the tables again (they are refreshed daily) */
 export const LIST_MAX_AGE_MS = 60 * 60 * 1000;
 
@@ -40,6 +52,9 @@ export class ServiceProvider {
   private static accessStore?: AccessStore;
   private static gate?: Gate;
   private static templates?: TemplateService;
+  private static tokenStore?: TokenStore;
+  private static rateStore?: RateStore;
+  private static signingKey?: ApiSigningKey;
   private static searchService?: Promise<SearchService>;
   private static listStores?: ListStores;
   private static lists?: Lists;
@@ -72,6 +87,49 @@ export class ServiceProvider {
   /** The gate every UI request passes, over the access store */
   static getGate(): Gate {
     return this.gate ??= new Gate(this.getAccessStore(), ROLES.map(role => role.name));
+  }
+
+  /** The API tokens: in memory offline, else the table TOKENS_TABLE names */
+  static getTokenStore(): TokenStore {
+    return this.tokenStore ??= this.isOffline() ? new InMemoryTokenStore() : DynamoDbTokenStore.fromEnvironment();
+  }
+
+  /** The API's request counts: in memory offline, else the table RATE_TABLE names */
+  static getRateStore(): RateStore {
+    return this.rateStore ??= this.isOffline() ? new InMemoryRateStore() : DynamoDbRateStore.fromEnvironment();
+  }
+
+  /** The API's URL: API_URL, or offline the local server's */
+  static apiUrl(): string {
+    const url = process.env[API_URL] || (this.isOffline() ? `http://localhost:${process.env.PORT || 3000}` : undefined);
+    if (!url) {
+      throw new Error(`The API's URL is ${API_URL}, which is not set`);
+    }
+    return url.replace(/\/$/, '');
+  }
+
+  /**
+   * What the API signs and checks its JWTs with. Offline without API_JWT_PRIVATE_KEY, a key pair made at start-up
+   * (JWTs from before a restart are then refused, as the tokens are forgotten anyway).
+   */
+  static getApiSettings(): ApiSettings {
+    const pem = process.env[API_JWT_PRIVATE_KEY];
+    if (!this.signingKey) {
+      if (pem) {
+        // A PEM set in one line of an environment file has its line breaks written as \n
+        this.signingKey = signingKeyFromPem(process.env[API_JWT_KID] || 'api-1', pem.replace(/\\n/g, '\n'));
+      } else {
+        this.requireOffline('A signing key made at start-up');
+        this.signingKey = generateSigningKey('local');
+      }
+    }
+    const lifetime = Number(process.env[API_JWT_LIFETIME_MINUTES]);
+    return {
+      url: this.apiUrl(),
+      jwtLifetimeMinutes: Number.isFinite(lifetime) && lifetime > 0 ? lifetime : DEFAULT_JWT_LIFETIME_MINUTES,
+      key: this.signingKey,
+      requestsPerMinute: requestsPerMinute()
+    };
   }
 
   /** The page's templates: read from templates/ on each render offline, else the generated constants */
@@ -150,6 +208,9 @@ export class ServiceProvider {
     this.accessStore = undefined;
     this.gate = undefined;
     this.templates = undefined;
+    this.tokenStore = undefined;
+    this.rateStore = undefined;
+    this.signingKey = undefined;
     this.searchService = undefined;
     this.listStores = undefined;
     this.lists = undefined;

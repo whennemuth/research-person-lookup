@@ -1,17 +1,114 @@
 /**
  * The API Lambda's handler: the token exchange and /api/v1/*, authenticated by API tokens and the JWTs exchanged for
  * them, never by the sign-in. Deployed on its own Function URL with no CloudFront; locally, behind the same port as
- * the UI (src/platform/local/LocalServer.ts), without the local sign-in.
+ * the UI (src/platform/local/LocalServer.ts), without the local sign-in. Server to server only: no CORS.
  *
- * A stub so far: every route answers 501 until the token exchange and the search are built.
+ * - `GET /api/v1/token/{userId}` with `Authorization: Bearer <API token>`: a JWT, as plain text (src/api/Exchange.ts);
+ * - with `Authorization: Bearer <JWT>`, checked with the public key alone (no table read):
+ *   - `POST /api/v1/people/search`: the search (whole records for roles granting person:full);
+ *   - `GET /api/v1/orgs`, `GET /api/v1/roles`: the picklists, with an ETag.
+ * Every request a token makes, exchanges and calls alike, counts against its rate limit: over it gives 429 with
+ * Retry-After. A revoked token's JWTs work until they expire (at most the JWT lifetime): the price of no table read
+ * on each call.
  */
+import { JwtRejected, verifyApiJwt } from '../api/ApiJwt';
+import { bearerOf, exchange } from '../api/Exchange';
+import { checkRate } from '../api/RateLimit';
+import { Action, ROLES, actionsOf } from '../authorization/Roles';
 import { LambdaFunctionUrlEvent, LambdaFunctionUrlResult } from '../platform/handlers/LambdaTypes';
+import { ServiceProvider } from '../services/ServiceProvider';
+import { describe, headerOf, json, picklistResponse, searchResponse } from './Responses';
+
+const TOKEN_PATH = /^\/api\/v1\/token\/([^/]+)$/;
+
+/** The routes a JWT opens, by path and method, with the action each needs */
+const ROUTES: { [path: string]: { [method: string]: Action } } = {
+  '/api/v1/people/search': { POST: 'people:search' },
+  '/api/v1/orgs': { GET: 'lists:read' },
+  '/api/v1/roles': { GET: 'lists:read' }
+};
+
+const unauthorized = (error: string, message: string): LambdaFunctionUrlResult =>
+  json(401, { error, message }, { 'WWW-Authenticate': 'Bearer' });
+
+const rateLimited = (message: string, retryAfterSeconds: number): LambdaFunctionUrlResult =>
+  json(429, { error: 'RATE_LIMITED', message }, { 'Retry-After': `${retryAfterSeconds}` });
 
 export const handler = async (event: LambdaFunctionUrlEvent): Promise<LambdaFunctionUrlResult> => {
+  const path = (event.rawPath || '/').replace(/\/+$/, '') || '/';
   const method = event.requestContext.http.method.toUpperCase();
-  return {
-    statusCode: 501,
-    headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
-    body: JSON.stringify({ error: 'NOT_IMPLEMENTED', message: `${method} ${event.rawPath}: the API is not built yet` })
-  };
+  try {
+    const tokenPath = path.match(TOKEN_PATH);
+    if (tokenPath) {
+      if (method !== 'GET') {
+        return json(405, { error: 'METHOD_NOT_ALLOWED', message: 'Method not allowed' }, { Allow: 'GET' });
+      }
+      return await exchangeResponse(event, tokenPath[1]);
+    }
+    const route = ROUTES[path];
+    if (!route) {
+      return json(404, { error: 'NOT_FOUND', message: `No route ${method} ${path}` });
+    }
+    const action = route[method] ?? (method === 'HEAD' ? route.GET : undefined);
+    if (!action) {
+      return json(405, { error: 'METHOD_NOT_ALLOWED', message: 'Method not allowed' }, { Allow: Object.keys(route).join(', ') });
+    }
+
+    const settings = ServiceProvider.getApiSettings();
+    const jwt = bearerOf(headerOf(event, 'authorization'));
+    if (!jwt) {
+      return unauthorized('NO_TOKEN', 'Send a JWT from the token exchange: Authorization: Bearer <JWT>');
+    }
+    let claims;
+    try {
+      claims = verifyApiJwt(jwt, settings.key, { iss: settings.url, aud: settings.url });
+    } catch (error) {
+      if (error instanceof JwtRejected) {
+        return unauthorized('INVALID_JWT', error.message);
+      }
+      throw error;
+    }
+    const limit = await checkRate(ServiceProvider.getRateStore(), claims.tid, new Date(), settings.requestsPerMinute);
+    if (!limit.allowed) {
+      return rateLimited(`More than ${settings.requestsPerMinute} requests this minute`, limit.retryAfterSeconds);
+    }
+    const known = ROLES.map(role => role.name);
+    const actions = actionsOf(claims.roles.filter(role => known.includes(role)));
+    if (!actions.includes(action)) {
+      return json(403, { error: 'FORBIDDEN', action, message: `The token's roles (${claims.roles.join(', ') || 'none'}) don't grant ${action}` });
+    }
+    if (path === '/api/v1/people/search') {
+      return await searchResponse(event, actions.includes('person:full'));
+    }
+    return await picklistResponse(event, path === '/api/v1/orgs' ? 'orgs' : 'roles');
+  } catch (error) {
+    console.error(`${method} ${path} failed: ${describe(error)}`);
+    return json(500, { error: 'FAILED', message: 'The request failed' });
+  }
+};
+
+/** The exchange's answer: the JWT as plain text, or a refusal as JSON */
+const exchangeResponse = async (event: LambdaFunctionUrlEvent, rawUserId: string): Promise<LambdaFunctionUrlResult> => {
+  let userId: string;
+  try {
+    userId = decodeURIComponent(rawUserId);
+  } catch {
+    return unauthorized('INVALID_TOKEN', 'The API token was refused');
+  }
+  const result = await exchange({
+    authorization: headerOf(event, 'authorization'),
+    userId,
+    tokens: ServiceProvider.getTokenStore(),
+    roles: ServiceProvider.getAccessStore(),
+    rate: ServiceProvider.getRateStore(),
+    knownRoles: ROLES.map(role => role.name),
+    settings: ServiceProvider.getApiSettings(),
+    now: new Date()
+  });
+  if (result.status === 200) {
+    return { statusCode: 200, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' }, body: result.jwt };
+  }
+  return result.status === 429
+    ? rateLimited(result.message, result.retryAfterSeconds ?? 60)
+    : unauthorized(result.error, result.message);
 };

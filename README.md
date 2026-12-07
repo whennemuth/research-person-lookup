@@ -5,9 +5,9 @@ no person data: each search asks the systems of record (the BU CDM source API an
 web page behind Shibboleth sign-in offers a showcase search, API token issuance and administration of the service's
 users and roles.
 
-Status: the local server, the search core, the unit and role tables, and the page with its roles and administration.
-The showcase's search form, the API tokens, the API and the AWS resources are still to come; until the CDK stack has
-resources, the app runs only locally.
+Status: the local server, the search core, the unit and role tables, the page with its roles and administration, API
+tokens and the API. The showcase's search form, the audit and the AWS resources are still to come; until the CDK
+stack has resources, the app runs only locally.
 
 ## Run it locally
 
@@ -43,6 +43,8 @@ The local server needs nothing deployed and no AWS access:
   styles and script are read from `templates/` on each page load, so an edit needs only a reload.
 - **The search** answers `POST /api/search` (a JSON body of parameters); ApiUser and Admin also get a person's whole
   record. The page's search form isn't built yet.
+- **The API** is at `http://localhost:3000/api/v1`, with the tokens issued on the API tokens tab. The JWT signing key
+  is made at start-up and tokens are kept in memory, so a restart forgets both: issue a new token after one.
 
 Settings can also go in `scripts/LocalLaunch.env` (git-ignored; copy `LocalLaunch.env.example`); flags win over them.
 `.claude/launch.json` names the server (`research-person-lookup-dev`) for the Claude desktop app's preview pane.
@@ -114,9 +116,48 @@ one of the person's roles (`src/authorization/Roles.ts`), and an `/api` route wi
 | `POST /api/search` | `people:search` |
 | `GET /api/orgs`, `GET /api/roles` | `lists:read` |
 | `GET /api/access`, `GET` / `PUT` / `DELETE /api/access/{person}` | `access:admin`: who holds which roles; a change that would leave no Admin is refused `409 LAST_ADMIN` |
+| `GET` / `POST /api/tokens`, `DELETE /api/tokens/{tokenId}` | `tokens:own`: list, issue and revoke API tokens; with `tokens:all`, everyone's |
 
 Who holds which role is in the access table (`src/authorization/AccessStore.ts`; in memory locally, seeded with the
 sample users' roles). The no-access page names `ACCESS_CONTACT` as whom to ask, or else the service's Admins.
+
+## API tokens and the API
+
+Programs call the API (`src/handlers/ApiHandler.ts`) with a JWT, which they get by exchanging an API token. Tokens
+are issued on the API tokens tab (`src/handlers/TokenRoutes.ts`), by anyone whose role grants `tokens:own`:
+
+- **A token** is `rpl_<tokenId>_<secret>` (`src/api/ApiTokens.ts`). It is shown once, when issued: the tokens table
+  keeps only a SHA-256 hash of the secret. It has a label, and an optional expiry date (the end of that day, UTC).
+  A person holds at most 10 active tokens; to rotate one, issue a new one, then revoke the old. A revoked token stays
+  listed, revoked. An Admin sees and revokes everyone's.
+- **The exchange** (`src/api/Exchange.ts`): `GET /api/v1/token/{userId}` with `Authorization: Bearer <token>`
+  answers a JWT as plain text. This is the shape of Huron's external-token exchange, so integration-huron-person's
+  `AuthToken` works with the API's URL as `baseUrl` and `/api/v1/token/` as `loginSvcPath`. `userId` is the token
+  owner's buPrincipal (or `<buPrincipal>@bu.edu`). A token that doesn't verify gets `401 INVALID_TOKEN`; a verified
+  one is refused `TOKEN_REVOKED`, `TOKEN_EXPIRED`, `WRONG_USER` or `NO_API_ROLE` (its owner no longer holds a role
+  granting `tokens:own`).
+- **The JWT** (`src/api/ApiJwt.ts`) is ES256, carries the owner (`sub`), the token (`tid`) and the owner's roles, and
+  lasts `API_JWT_LIFETIME_MINUTES` (60 by default), never past the token's expiry. The API checks it with the public
+  key alone, with no table read, so **a revoked token's JWTs keep working until they expire**.
+- **The routes**: `POST /api/v1/people/search` (`people:search`; whole records with `person:full`),
+  `GET /api/v1/orgs` and `GET /api/v1/roles` (`lists:read`, with an ETag), each needing what the JWT's roles grant.
+  No CORS: server to server only.
+- **The rate limit** (`src/api/RateLimit.ts`): `RATE_LIMIT_PER_MINUTE` requests per token per minute (60 by default),
+  exchanges and calls alike; past it, `429 RATE_LIMITED` with `Retry-After`.
+
+```bash
+curl -H "Authorization: Bearer <API token>" http://localhost:3000/api/v1/token/porky     # the JWT
+curl -H "Authorization: Bearer <JWT>" -H "Content-Type: application/json" \
+     -d '{"sourceIdentifier":"U90000005"}' http://localhost:3000/api/v1/people/search
+```
+
+| Variable | What |
+|---|---|
+| `API_URL` | The API's URL: the JWTs' issuer and audience. Locally `http://localhost:<PORT>` |
+| `API_JWT_PRIVATE_KEY`, `API_JWT_KID` | The signing key (PEM; `\n` for line breaks on one line) and its id. Locally, a key made at start-up (`local`) |
+| `API_JWT_LIFETIME_MINUTES` | The JWTs' lifetime (default 60) |
+| `RATE_LIMIT_PER_MINUTE` | Requests per token per minute (default 60) |
+| `TOKENS_TABLE`, `RATE_TABLE` | The tokens table (with its `owner-index`) and the rate table (TTL on `expiresAt`), deployed |
 
 ## Check your work
 
@@ -131,8 +172,9 @@ sample users' roles). The no-access page names `ACCESS_CONTACT` as whom to ask, 
 | Path | What |
 |---|---|
 | `bin/`, `lib/`, `context/` | The CDK app, the stack, the landscape contexts and their type (`IContext.ts`, over shibboleth-sp-at-edge's) |
+| `src/api/` | API tokens and their table, the JWTs, the exchange, the rate limit |
 | `src/authorization/` | The roles and actions, the gate, the access table |
-| `src/handlers/` | The UI and API Lambda handlers, and the administration routes |
+| `src/handlers/` | The UI and API Lambda handlers, the administration and token routes, and the responses they share |
 | `src/platform/` | Pieces copied from pi-status (themselves mostly from the fargate dashboard), each naming its source in its first comment: claims verification, the principal, authentication, Lambda event types, the local server |
 | `src/lists/` | The org and role tables (in memory and DynamoDB) and their refresh |
 | `src/search/` | The search core: parameters, rules, Huron's filter syntax, responses; `live/` asks the real CDM and Huron |

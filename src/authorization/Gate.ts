@@ -33,13 +33,17 @@ export const ROUTES: { [path: string]: MethodMap } = {
   '/api/search': { POST: needs('people:search') },
   '/api/orgs': { GET: needs('lists:read') },
   '/api/roles': { GET: needs('lists:read') },
-  '/api/access': { GET: needs('access:admin') }
+  '/api/access': { GET: needs('access:admin') },
+  // The user's tokens, or with tokens:all everyone's (decided by the route)
+  '/api/tokens': { GET: needs('tokens:own'), POST: needs('tokens:own') }
 };
 
 /** /api paths under a prefix, by method */
 export const PREFIXES: { prefix: string; methods: MethodMap }[] = [
   // One person's roles: read, replace (never leaving the service without an Admin) or remove
-  { prefix: '/api/access/', methods: { GET: needs('access:admin'), PUT: needs('access:admin'), DELETE: needs('access:admin') } }
+  { prefix: '/api/access/', methods: { GET: needs('access:admin'), PUT: needs('access:admin'), DELETE: needs('access:admin') } },
+  // Revoking a token: the user's own, or with tokens:all anyone's (decided by the route)
+  { prefix: '/api/tokens/', methods: { DELETE: needs('tokens:own') } }
 ];
 
 export const permissionFor = (method: string, path: string): RoutePermission => {
