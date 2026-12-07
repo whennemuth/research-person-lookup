@@ -14,7 +14,8 @@
  *   INTEGRATION_CONFIG_PATH, INTEGRATION_SECRET_NAME, INTEGRATION_SECRET_REGION, and the DATATARGET_/DATASOURCE_
  *   credential variables: see LiveConfig.ts
  */
-import { BuCdmCurrentTermsDataSource, Term } from 'integration-huron-person';
+import { BuCdmCurrentTermsDataSource, Config, Term } from 'integration-huron-person';
+import { once } from '../../platform/Once';
 import { Lists } from '../Lists';
 import { CdmDisplayMapper } from '../Records';
 import { SearchService } from '../SearchService';
@@ -22,23 +23,39 @@ import { HuronClient } from './HuronClient';
 import { loadLiveConfig } from './LiveConfig';
 import { HuronListSource, LiveCdmSource, LiveHuronSource, liveEndpoints } from './LiveSources';
 
-/** A function that makes its value once, and again after a failure */
-export const once = <T>(make: () => Promise<T>): (() => Promise<T>) => {
-  let made: Promise<T> | undefined;
-  return () => made ??= make().catch(error => {
-    made = undefined;
-    throw error;
-  });
+type Connection = { config: Config; endpoints: ReturnType<typeof liveEndpoints>; huron: HuronClient };
+
+const connections = new Map<string, () => Promise<Connection>>();
+
+/**
+ * A landscape's config and Huron client, made once (and again after a failure), so the search and the org and role
+ * refresh share one config read and one JWT.
+ */
+const connect = (landscape: string): Promise<Connection> => {
+  if (!connections.has(landscape)) {
+    connections.set(landscape, once(async () => {
+      const config = await loadLiveConfig(landscape);
+      const endpoints = liveEndpoints(config);
+      return { config, endpoints, huron: new HuronClient(endpoints.huron) };
+    }));
+  }
+  return connections.get(landscape)!();
 };
 
-export const liveSearchService = async (landscape: string): Promise<SearchService> => {
-  const config = await loadLiveConfig(landscape);
-  const endpoints = liveEndpoints(config);
-  const client = new HuronClient(endpoints.huron);
+/** Huron's units and roles, read from a landscape's Huron (the refresh's source) */
+export const liveListSource = async (landscape: string): Promise<HuronListSource> =>
+  new HuronListSource((await connect(landscape)).huron);
+
+/**
+ * The search over a landscape's CDM and Huron. Its units and roles come from `lists` (the org and role tables), or
+ * when not given, from that Huron directly, read whole on first use (the harness).
+ */
+export const liveSearchService = async (landscape: string, lists?: Lists): Promise<SearchService> => {
+  const { config, endpoints, huron } = await connect(landscape);
   return new SearchService({
     cdm: new LiveCdmSource(endpoints.cdm.endpoint, endpoints.cdm.fetchPath),
-    huron: new LiveHuronSource(client),
-    lists: new Lists(new HuronListSource(client)),
+    huron: new LiveHuronSource(huron),
+    lists: lists ?? new Lists(new HuronListSource(huron)),
     // The current terms (DataMapper places students with them), read when a CDM record is first displayed
     cdmMapper: once(async () => {
       const currentTerms: Term[] = await new BuCdmCurrentTermsDataSource({ config }).fetchRaw();

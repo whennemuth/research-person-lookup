@@ -6,11 +6,15 @@
  * nothing needs AWS. Who the search asks is separate (LOOKUP_SOURCES): the sample people, or with `live` a landscape's
  * real CDM and Huron. Deployed, the DynamoDB-backed stores and the real sources are used.
  *
- * So far: the search (src/search/, its sources sample or live) and the role lookup (offline only). Each store joins as
- * its phase adds it, with an interface, an in-memory implementation and a DynamoDB one.
+ * So far: the search (src/search/, its sources sample or live), the org and role tables (src/lists/) and the role
+ * lookup (offline only). Each store joins as its phase adds it, with an interface, an in-memory implementation and a
+ * DynamoDB one.
  */
+import { ListStores, StoredListSource, dynamoDbListStores, inMemoryListStores } from '../lists/ListStores';
+import { refreshLists } from '../lists/Refresh';
+import { once } from '../platform/Once';
 import { isRunningInLambda } from '../platform/Utils';
-import { Lists } from '../search/Lists';
+import { ListSource, Lists } from '../search/Lists';
 import { CdmDisplayMapper } from '../search/Records';
 import { SearchService } from '../search/SearchService';
 import { InMemoryCdmSource, InMemoryHuronSource, StaticListSource } from './offline/OfflineSources';
@@ -24,6 +28,9 @@ export const LOCAL_LANDSCAPE = 'local';
 
 /** Who the search asks */
 export type Sources = 'sample' | 'live';
+
+/** How long a Lambda keeps the units and roles it read before reading the tables again (they are refreshed daily) */
+export const LIST_MAX_AGE_MS = 60 * 60 * 1000;
 
 /** Who holds which of the service's roles. Replaced by the role assignment store when the access table arrives */
 export interface RoleLookup {
@@ -41,6 +48,8 @@ export class InMemoryRoleLookup implements RoleLookup {
 export class ServiceProvider {
   private static roleLookup?: RoleLookup;
   private static searchService?: Promise<SearchService>;
+  private static listStores?: ListStores;
+  private static lists?: Lists;
 
   /** A local run on in-memory stores (never true in Lambda) */
   static isOffline(): boolean {
@@ -65,6 +74,46 @@ export class ServiceProvider {
     return this.roleLookup ??= new InMemoryRoleLookup(this.offlineRoleSeed());
   }
 
+  /** The org and role tables: in memory offline, else the DynamoDB tables ORGS_TABLE and ROLES_TABLE name */
+  static getListStores(): ListStores {
+    return this.listStores ??= this.isOffline() ? inMemoryListStores() : dynamoDbListStores();
+  }
+
+  /**
+   * Huron's units and roles, as the search and the picklists use them, read from the org and role tables. Offline, the
+   * in-memory tables are filled on first use by a refresh from the sample lists, or with live sources from the
+   * landscape's Huron (where deployed, the refresh Lambda fills them).
+   */
+  static getLists(): Lists {
+    if (!this.lists) {
+      const stores = this.getListStores();
+      const fill = this.isOffline() ? once(() => this.fillOffline(stores)) : undefined;
+      this.lists = new Lists(new StoredListSource(stores, fill), this.isOffline() ? {} : { maxAgeMs: LIST_MAX_AGE_MS });
+    }
+    return this.lists;
+  }
+
+  private static async fillOffline(stores: ListStores): Promise<void> {
+    const live = this.sources() === 'live';
+    const result = await refreshLists({ source: this.refreshSource(), stores });
+    console.log(`Filled the org and role tables from ${live ? `the ${this.landscape()} landscape's Huron` : 'the sample lists'}: ` +
+      `${result.orgs.written} units, ${result.roles.written} roles`);
+  }
+
+  /** Where an offline refresh reads units and roles: the sample lists, or the landscape's Huron */
+  private static refreshSource(): ListSource {
+    if (this.sources() === 'sample') {
+      this.requireOffline('The sample units and roles');
+      return new StaticListSource(SAMPLE_ORGS, SAMPLE_ROLES);
+    }
+    const { liveListSource } = require('../search/live/LiveSearch') as typeof import('../search/live/LiveSearch');
+    const landscape = this.landscape();
+    return {
+      orgs: async () => (await liveListSource(landscape)).orgs(),
+      roles: async () => (await liveListSource(landscape)).roles()
+    };
+  }
+
   /**
    * The search: over the sample people (offline only), or a landscape's real CDM and Huron. Made once; a failure to
    * make it (the config secret unreadable, say) is tried again on the next call.
@@ -82,19 +131,21 @@ export class ServiceProvider {
       return new SearchService({
         cdm: new InMemoryCdmSource(SAMPLE_CDM_RECORDS),
         huron: new InMemoryHuronSource(SAMPLE_HURON_PEOPLE),
-        lists: new Lists(new StaticListSource(SAMPLE_ORGS, SAMPLE_ROLES)),
+        lists: this.getLists(),
         cdmMapper: async () => new CdmDisplayMapper({ currentTerms: [], idpName: SAMPLE_IDP_NAME })
       });
     }
     // Loaded only for live sources: it brings in the config chain and the AWS SDK
     const { liveSearchService } = require('../search/live/LiveSearch') as typeof import('../search/live/LiveSearch');
-    return liveSearchService(this.landscape());
+    return liveSearchService(this.landscape(), this.getLists());
   }
 
   /** Forget every service made, so the next call makes it again from the environment (tests) */
   static reset(): void {
     this.roleLookup = undefined;
     this.searchService = undefined;
+    this.listStores = undefined;
+    this.lists = undefined;
   }
 
   /** Sample data must never be served by a deployed app */

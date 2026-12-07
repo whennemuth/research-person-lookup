@@ -30,6 +30,8 @@ the checks are in [README.md](README.md); read the section you need. Workspace-w
   `src/search/live/LiveSources.ts` treats it as not found.
 - **Huron's filter syntax is written in one place**, `src/search/HuronQuery.ts`: no parentheses, a filter's `and`/`or`
   joins it to the next, `and` binds tighter. Build searches as and-groups and let it write and split them.
+- **The refresh refuses to delete more than half of a table** (`src/lists/Refresh.ts`), so a short read from Huron
+  can't empty the picklists; a real reorganization that large is run by hand with a higher `maxDeleteShare`.
 - **The Huron stand-in** (`src/services/offline/OfflineSources.ts`) copies Huron's behavior as Phase 0 measured it;
   when live Huron disagrees, fix the stand-in too.
 - Directory-specific gotchas: [scripts/CLAUDE.md](scripts/CLAUDE.md).

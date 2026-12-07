@@ -1,9 +1,10 @@
 /**
  * Huron's units and roles, as the search uses them: to turn orgId, orgName and role names into HRNs, to find a unit's
- * sub-units, and to name units in responses. Both lists are small (3,567 units and 39 roles in preview), so each is
- * loaded once and indexed in memory. Where they come from (the sample lists, Huron itself, or from Phase 3 the org
- * and role tables) is a ListSource's business.
+ * sub-units, and to name units in responses; and as the picklists serve them (/api/orgs, /api/roles). Both lists are
+ * small (3,567 units and 39 roles in preview), so each is loaded whole and indexed in memory. Where they come from (the
+ * org and role tables, or Huron itself for the search harness) is a ListSource's business.
  */
+import { createHash } from 'crypto';
 
 export type OrgEntry = {
   /** The unit's BU code: its Huron sourceIdentifier (what CDM records and DataMapper's org lookups use) */
@@ -16,13 +17,21 @@ export type OrgEntry = {
 
 export type RoleEntry = { hrn: string; name: string; description?: string };
 
+/** A list's version for HTTP caching: the same entries, in any order, give the same tag */
+const etagOf = (entries: object[], key: (entry: any) => string): string => {
+  const sorted = [...entries].sort((a, b) => key(a).localeCompare(key(b)));
+  return `"${createHash('sha256').update(JSON.stringify(sorted)).digest('base64url').slice(0, 27)}"`;
+};
+
 export class OrgIndex {
+  readonly etag: string;
   private readonly ids = new Map<string, OrgEntry>();
   private readonly hrns = new Map<string, OrgEntry>();
   private readonly names = new Map<string, OrgEntry[]>();
   private readonly children = new Map<string, OrgEntry[]>();
 
   constructor(readonly entries: OrgEntry[]) {
+    this.etag = etagOf(entries, entry => entry.hrn);
     for (const entry of entries) {
       this.ids.set(entry.id.toLowerCase(), entry);
       this.hrns.set(entry.hrn, entry);
@@ -66,10 +75,12 @@ export class OrgIndex {
 }
 
 export class RoleIndex {
+  readonly etag: string;
   private readonly hrns = new Map<string, RoleEntry>();
   private readonly names = new Map<string, RoleEntry>();
 
   constructor(readonly entries: RoleEntry[]) {
+    this.etag = etagOf(entries, entry => entry.hrn);
     for (const entry of entries) {
       this.hrns.set(entry.hrn.toLowerCase(), entry);
       this.names.set(entry.name.trim().toLowerCase(), entry);
@@ -89,24 +100,63 @@ export interface ListSource {
   roles(): Promise<RoleEntry[]>;
 }
 
-/** Loads each list once, on first use, and keeps its index. A failed load is tried again on the next use. */
-export class Lists {
-  private orgIndex?: Promise<OrgIndex>;
-  private roleIndex?: Promise<RoleIndex>;
+type Slot<T> = { value?: T; loadedAt?: number; loading?: Promise<T> };
 
-  constructor(private readonly source: ListSource) {}
+export type ListsOptions = {
+  /**
+   * How long a loaded list serves before it is read again (default: for good). Deployed, the tables are refreshed
+   * daily, so a warm Lambda reads them again after this.
+   */
+  maxAgeMs?: number;
+  now?: () => number;
+};
+
+/**
+ * Loads each list on first use and keeps its index, reading it again once older than maxAgeMs. A failed first load is
+ * tried again on the next use; a failed reload keeps the list loaded before, for another maxAgeMs.
+ */
+export class Lists {
+  private readonly orgSlot: Slot<OrgIndex> = {};
+  private readonly roleSlot: Slot<RoleIndex> = {};
+  private readonly maxAgeMs?: number;
+  private readonly now: () => number;
+
+  constructor(private readonly source: ListSource, options: ListsOptions = {}) {
+    this.maxAgeMs = options.maxAgeMs;
+    this.now = options.now ?? Date.now;
+  }
 
   orgs(): Promise<OrgIndex> {
-    return this.orgIndex ??= this.source.orgs().then(entries => new OrgIndex(entries)).catch(error => {
-      this.orgIndex = undefined;
-      throw error;
-    });
+    return this.load(this.orgSlot, async () => new OrgIndex(await this.source.orgs()), 'unit');
   }
 
   roles(): Promise<RoleIndex> {
-    return this.roleIndex ??= this.source.roles().then(entries => new RoleIndex(entries)).catch(error => {
-      this.roleIndex = undefined;
-      throw error;
-    });
+    return this.load(this.roleSlot, async () => new RoleIndex(await this.source.roles()), 'role');
+  }
+
+  private async load<T>(slot: Slot<T>, read: () => Promise<T>, what: string): Promise<T> {
+    if (slot.value !== undefined && (this.maxAgeMs === undefined || this.now() - slot.loadedAt! < this.maxAgeMs)) {
+      return slot.value;
+    }
+    slot.loading ??= read()
+      .then(value => {
+        slot.value = value;
+        slot.loadedAt = this.now();
+        return value;
+      })
+      .finally(() => {
+        slot.loading = undefined;
+      });
+    try {
+      return await slot.loading;
+    } catch (error) {
+      if (slot.value === undefined) {
+        throw error;
+      }
+      console.warn(`Reading the ${what} list again failed (${error instanceof Error ? error.message : 'unknown error'}): ` +
+        'keeping the one read before');
+      slot.loadedAt = this.now();
+      return slot.value;
+    }
   }
 }

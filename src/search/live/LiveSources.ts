@@ -92,8 +92,8 @@ const readAll = async <T>(client: HuronClient, path: string): Promise<T[]> => {
 };
 
 /**
- * Huron's units and roles, read whole from Huron (preview's 3,567 units take about 10 seconds). Phase 3's org and
- * role tables, refreshed daily, take over from this.
+ * Huron's units and roles, read whole from Huron (preview's 3,567 units take about 10 seconds): the refresh's source
+ * (src/lists/Refresh.ts). The search reads the org and role tables it fills, not this.
  */
 export class HuronListSource implements ListSource {
   constructor(private readonly client: HuronClient) {}

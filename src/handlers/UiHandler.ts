@@ -3,12 +3,14 @@
  * functions when deployed; behind the local sign-in on the local server).
  *
  * A placeholder so far: it proves the sign-in, the claims check and the role lookup, shows who is signed in, their
- * roles and which sources the search asks, and answers the showcase's search (POST /api/search). The showcase, tokens
- * and administration tabs, the templates, origin verification and the role gate replace it in later phases.
+ * roles and which sources the search asks, answers the showcase's search (POST /api/search) and serves the picklists
+ * (GET /api/orgs, /api/roles). The showcase, tokens and administration tabs, the templates, origin verification and the
+ * role gate replace it in later phases.
  */
 import { Principal } from '../platform/authorization/Principal';
 import { LambdaFunctionUrlEvent, LambdaFunctionUrlResult } from '../platform/handlers/LambdaTypes';
 import { Authenticator } from '../platform/services/Authentication';
+import { OrgIndex, RoleIndex } from '../search/Lists';
 import { SearchError } from '../search/SearchError';
 import { ServiceProvider } from '../services/ServiceProvider';
 import { SAMPLE_USERS } from '../services/offline/SampleUsers';
@@ -43,6 +45,9 @@ export const handler = async (event: LambdaFunctionUrlEvent): Promise<LambdaFunc
   }
   if (method === 'POST' && path === '/api/search') {
     return search(event, roles);
+  }
+  if (method === 'GET' && (path === '/api/orgs' || path === '/api/roles')) {
+    return picklist(event, path === '/api/orgs' ? 'orgs' : 'roles', roles);
   }
   if (method === 'GET' && path === '/') {
     return html(200, homePage(principal, roles));
@@ -80,6 +85,31 @@ const search = async (event: LambdaFunctionUrlEvent, roles: string[]): Promise<L
     console.error(`Search failed: ${error instanceof Error ? `${error.name}: ${error.message}` : 'unknown error'}`);
     return json(500, { error: 'SEARCH_FAILED', message: 'The search failed' });
   }
+};
+
+/**
+ * A picklist: Huron's units (`orgs`) or roles, sorted by name, with an ETag, so a browser holding the current list gets
+ * a 304. Any role may read them (Phase 4's role gate takes this over).
+ */
+const picklist = async (event: LambdaFunctionUrlEvent, list: 'orgs' | 'roles', roles: string[]): Promise<LambdaFunctionUrlResult> => {
+  if (!roles.length) {
+    return json(403, { error: 'NO_ACCESS', message: 'You have no role in this service' });
+  }
+  let index: OrgIndex | RoleIndex;
+  try {
+    const lists = ServiceProvider.getLists();
+    index = list === 'orgs' ? await lists.orgs() : await lists.roles();
+  } catch (error) {
+    console.error(`Reading the ${list} failed: ${error instanceof Error ? `${error.name}: ${error.message}` : 'unknown error'}`);
+    return json(503, { error: 'LISTS_UNAVAILABLE', message: `The ${list === 'orgs' ? 'units' : 'roles'} could not be read` });
+  }
+  const cacheHeaders = { ETag: index.etag, 'Cache-Control': 'private, no-cache' };
+  const held = (event.headers?.['if-none-match'] ?? '').split(',').map(tag => tag.trim().replace(/^W\//, ''));
+  if (held.includes(index.etag) || held.includes('*')) {
+    return { statusCode: 304, headers: cacheHeaders };
+  }
+  const entries = [...index.entries].sort((a, b) => a.name.localeCompare(b.name) || a.hrn.localeCompare(b.hrn));
+  return { ...json(200, { [list]: entries }), headers: { 'Content-Type': 'application/json', ...cacheHeaders } };
 };
 
 const homePage = (principal: Principal, roles: string[]): string => {

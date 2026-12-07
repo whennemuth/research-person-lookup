@@ -57,6 +57,14 @@ describe('the live sources', () => {
     expect(authenticate).toHaveBeenCalledTimes(2);
   });
 
+  it('makes one exchange for requests sent together', async () => {
+    const authenticate = jest.spyOn(AuthToken.prototype, 'authenticate').mockResolvedValue(jwt(Date.now() / 1000 + 3600));
+    fakeFetch([{ status: 200, body: { data: [] } }, { status: 200, body: { data: [] } }]);
+    const lists = new HuronListSource(client());
+    await Promise.all([lists.orgs(), lists.roles()]);
+    expect(authenticate).toHaveBeenCalledTimes(1);
+  });
+
   it('fails with the status alone: no URL, nothing searched, no credential', async () => {
     jest.spyOn(AuthToken.prototype, 'authenticate').mockResolvedValue(jwt(Date.now() / 1000 + 3600));
     fakeFetch([{ status: 403 }]);

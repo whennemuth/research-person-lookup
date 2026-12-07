@@ -7,8 +7,6 @@ replace the placeholders. Each harness reads its own prefixed group through `Tes
 The local server's settings are not here: they are in `scripts/LocalLaunch.env` (see
 `scripts/LocalLaunch.env.example`).
 
-The org and role refresh will add `LOOKUP_REFRESH`.
-
 ```env
 # Basic launch configuration settings for CDK and SDK operations.
 AWS_PROFILE=infnprd
@@ -32,6 +30,22 @@ LOOKUP_SEARCH_INTEGRATION_CONFIG_PATH=../integration-huron-person/config/config.
 # The landscape's config secret, when not the fargate stack's huron-person-fargate-processor/integration/_config/<landscape>
 # LOOKUP_SEARCH_INTEGRATION_SECRET_NAME=
 # LOOKUP_SEARCH_INTEGRATION_SECRET_REGION=us-east-2
+
+# ---------- Use these for src/lists/Refresh.ts ---------- #
+# sample (the sample units and roles, no AWS) or live (a landscape's Huron, read-only)
+LOOKUP_REFRESH_SOURCES=sample
+# The landscape live sources read
+LOOKUP_REFRESH_LANDSCAPE=preview
+# memory (the default: the refresh runs into tables kept nowhere) or dynamodb (writes the tables named below)
+LOOKUP_REFRESH_TARGET=memory
+# For the dynamodb target: the org and role tables, and their region
+# LOOKUP_REFRESH_ORGS_TABLE=person-lookup-preview-orgs
+# LOOKUP_REFRESH_ROLES_TABLE=person-lookup-preview-roles
+# LOOKUP_REFRESH_REGION=us-east-2
+# Live sources: as LOOKUP_SEARCH's
+LOOKUP_REFRESH_INTEGRATION_CONFIG_PATH=../integration-huron-person/config/config.json
+# LOOKUP_REFRESH_INTEGRATION_SECRET_NAME=
+# LOOKUP_REFRESH_INTEGRATION_SECRET_REGION=us-east-2
 
 # Credentials laid over the config (shared, unprefixed: integration-huron-person's ConfigFromEnvironment reads them)
 DATATARGET_ENDPOINTCONFIG_LOGIN_USERID=<huron user id>

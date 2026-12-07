@@ -151,6 +151,48 @@ describe('the local server\'s handlers', () => {
     expect(await searchAs('bugs', '{"orgName":"Research Office"}')).toMatchObject({ status: 400, body: { error: 'AMBIGUOUS_ORG' } });
   });
 
+  it('serves the picklists, filled from the sample lists, with an ETag that answers 304', async () => {
+    setEnvironment();
+    const { ui, signIn } = load();
+    const get = async (path: string, headers: Record<string, string> = {}) => {
+      const request = event('GET', path);
+      Object.assign(request.headers, headers);
+      signIn.decorate(request);
+      return ui.handler(request);
+    };
+    const log = jest.spyOn(console, 'log').mockImplementation(() => undefined);
+    const orgs = await get('/api/orgs');
+    expect(orgs.statusCode).toBe(200);
+    const units = JSON.parse(orgs.body!).orgs;
+    expect(units).toHaveLength(12);
+    expect(units.slice(0, 2)).toEqual([
+      { id: '10000040', hrn: 'hrn:hrs:orgs:sample-10000040', name: 'Acme Gadget Lab', parentHrn: 'hrn:hrs:orgs:sample-10000001', active: true },
+      { id: '10000001', hrn: 'hrn:hrs:orgs:sample-10000001', name: 'Acme University', active: true }
+    ]);
+    expect(orgs.headers).toMatchObject({ 'Cache-Control': 'private, no-cache' });
+    expect(log).toHaveBeenCalledWith('Filled the org and role tables from the sample lists: 12 units, 7 roles');
+    log.mockRestore();
+
+    const etag = orgs.headers!.ETag as string;
+    expect(await get('/api/orgs', { 'if-none-match': etag })).toMatchObject({ statusCode: 304, headers: { ETag: etag } });
+    expect(await get('/api/orgs', { 'if-none-match': `W/${etag}` })).toMatchObject({ statusCode: 304 });
+    expect((await get('/api/orgs', { 'if-none-match': '"stale"' })).statusCode).toBe(200);
+
+    const roles = await get('/api/roles');
+    expect(JSON.parse(roles.body!).roles).toContainEqual({
+      hrn: 'hrn:hrs:lists:roles/pi', name: 'Principal Investigator', description: 'The Principal Investigator role (sample)'
+    });
+    expect(roles.headers!.ETag).not.toBe(etag);
+  });
+
+  it('refuses the picklists to a user without a role', async () => {
+    setEnvironment({ USER_PRINCIPAL: 'elmer' });
+    const { ui, signIn } = load({ USER_PRINCIPAL: 'elmer' });
+    const request = event('GET', '/api/orgs');
+    signIn.decorate(request);
+    expect(await ui.handler(request)).toMatchObject({ statusCode: 403 });
+  });
+
   it('never serves sample role assignments in Lambda', async () => {
     setEnvironment({ AWS_LAMBDA_FUNCTION_NAME: 'person-lookup-ui' });
     const { ui, signIn } = load();

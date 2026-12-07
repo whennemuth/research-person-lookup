@@ -28,6 +28,8 @@ export const jwtExpiry = (jwt: string, now: number = Date.now()): number => {
 
 export class HuronClient {
   private jwt?: { token: string; expires: number };
+  /** An exchange under way, which requests made meanwhile wait for rather than starting their own */
+  private exchanging?: Promise<string>;
 
   constructor(private readonly config: HuronClientConfig) {}
 
@@ -35,6 +37,13 @@ export class HuronClient {
     if (!renew && this.jwt && this.jwt.expires - RENEW_BEFORE_MS > Date.now()) {
       return this.jwt.token;
     }
+    this.exchanging ??= this.exchange().finally(() => {
+      this.exchanging = undefined;
+    });
+    return this.exchanging;
+  }
+
+  private async exchange(): Promise<string> {
     let token: string;
     try {
       token = await new AuthToken(this.config).authenticate();

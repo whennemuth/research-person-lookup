@@ -33,7 +33,10 @@ The local server needs nothing deployed and no AWS access:
   `--sources live --landscape <name>` searches a landscape's real CDM and Huron, read-only, with its integration config
   (`src/search/live/LiveConfig.ts`): the landscape's config secret (AWS credentials needed), or without AWS a
   `config.json` named by `INTEGRATION_CONFIG_PATH` and the credentials in `DATATARGET_`/`DATASOURCE_` variables, in
-  `scripts/LocalLaunch.env`. The first live search reads Huron's units and roles (about 10 seconds).
+  `scripts/LocalLaunch.env`.
+- **Units and roles**: the in-memory org and role tables are filled on first use by a refresh from the sample lists,
+  or with live sources from the landscape's Huron (about 10 seconds, once per server start). `GET /api/orgs` and
+  `GET /api/roles` serve them as picklists, with an ETag.
 - **The search** answers `POST /api/search` (a JSON body of parameters) for any signed-in user with a role; ApiUser
   and Admin also get a person's whole record. The page doesn't use it yet.
 
@@ -52,6 +55,19 @@ npx cdk synth -c landscape=staging
 ```
 
 The stack is still empty.
+
+## Units and roles
+
+`src/lists/` keeps Huron's units and roles in two tables, so the search and the picklists never read Huron's whole
+unit list on a request. The refresh (`Refresh.ts`) reads both lists, writes every entry, then deletes what it didn't
+see; it changes nothing when a read fails, and refuses to empty a table or delete more than half of it. Deployed, a
+refresh Lambda will run it daily and the other Lambdas read the tables again after an hour.
+
+To try a refresh (counts only; `LOOKUP_REFRESH_SOURCES=live` reads a landscape's Huron):
+
+```bash
+npx tsx src/lists/Refresh.ts
+```
 
 ## The search
 
@@ -89,6 +105,7 @@ See `example-env.md` for its settings, live sources included.
 | `bin/`, `lib/`, `context/` | The CDK app, the stack, the landscape contexts and their type (`IContext.ts`, over shibboleth-sp-at-edge's) |
 | `src/handlers/` | The UI and API Lambda handlers |
 | `src/platform/` | Pieces copied from pi-status (themselves mostly from the fargate dashboard), each naming its source in its first comment: claims verification, the principal, authentication, Lambda event types, the local server |
+| `src/lists/` | The org and role tables (in memory and DynamoDB) and their refresh |
 | `src/search/` | The search core: parameters, rules, Huron's filter syntax, responses; `live/` asks the real CDM and Huron |
 | `src/services/` | `ServiceProvider`, and in `offline/` the sample users, people, units and roles and the stand-in sources |
 | `scripts/` | The local launcher, its options and the local sign-in |
