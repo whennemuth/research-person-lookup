@@ -15,5 +15,7 @@ context/*.json
 scripts/LocalLaunch.env
 .env
 
+# Exclude the "untracked" directory
+untracked/
 # Page scripts in templates/ are source, not compiled output
 !templates/*.js
