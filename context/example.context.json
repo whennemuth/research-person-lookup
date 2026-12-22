@@ -8,13 +8,13 @@
     "Landscape": "example"
   },
   "DNS": {
-    "hostedZone": "cssnprd.warhen.work",
+    "hostedZone": "research-test.bu.edu",
     "certificateARN": "arn:aws:acm:us-east-1:123456789012:certificate/00000000-0000-0000-0000-000000000000"
   },
   "ORIGIN": {
     "originType": "function-url",
     "httpsPort": 443,
-    "subdomain": "example.lookup.person.huron.cssnprd.warhen.work",
+    "subdomain": "example.lookup.person.huron.research-test.bu.edu",
     "appAuthorization": true
   },
   "APP_LOGIN_HEADER": "SHIB-HANDLER",

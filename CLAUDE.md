@@ -32,6 +32,10 @@ the checks are in [README.md](README.md); read the section you need. Workspace-w
   joins it to the next, `and` binds tighter. Build searches as and-groups and let it write and split them.
 - **The refresh refuses to delete more than half of a table** (`src/lists/Refresh.ts`), so a short read from Huron
   can't empty the picklists; a real reorganization that large is run by hand with a higher `maxDeleteShare`.
+- **The sample CDM records must read to `DataMapper` as real ones do** (`src/services/offline/SamplePeople.ts`,
+  trimmed from integration-huron-person's `bugs.json`): a new huron-person package can change what the mapper reads,
+  as when it began taking only a University email from `PersonRegistryVDS`. That package is republished at the same
+  version, so `npm ci` then fails its integrity check: pin the hash fargate's `package-lock.json` has.
 - **The Huron stand-in** (`src/services/offline/OfflineSources.ts`) copies Huron's behavior as Phase 0 measured it;
   when live Huron disagrees, fix the stand-in too.
 - **The page's script and styles lose only whole-line comments** when inlined (`src/templates/Compact.ts`): a `//`

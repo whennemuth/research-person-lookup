@@ -129,7 +129,8 @@ const cdmEmployee = (params: { buid: string; first: string; last: string; positi
     affiliation: ['employee'],
     account: [{ name: `${params.first[0]}${params.last}`.toUpperCase(), source: 'SAP' }]
   },
-  email: [{ type: 'university', address: email(params), source: 'SAP' }],
+  // DataMapper takes only a University email from VDS (bugs.json's source), with no fallback to another source
+  email: [{ type: 'university', address: email(params), source: 'PersonRegistryVDS' }],
   employeeInfo: {
     positions: [{
       positionInfo: {

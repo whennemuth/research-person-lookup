@@ -31,11 +31,14 @@ with no redeploy. No secret value reaches a template or `cdk.out`.
 ## Before the first deploy
 
 1. **The certificate** (once, for every landscape): an ACM certificate in **us-east-1** for
-   `lookup.person.huron.cssnprd.warhen.work` and `*.lookup.person.huron.cssnprd.warhen.work`, validated by DNS in the
-   `cssnprd.warhen.work` hosted zone. The dashboard's certificate doesn't cover these hosts (a wildcard covers one
-   label). Its ARN goes in each context's `DNS.certificateARN`.
+   `lookup.person.huron.research-test.bu.edu` and `*.lookup.person.huron.research-test.bu.edu`, validated by DNS in
+   the `research-test.bu.edu` hosted zone (the dashboard's zone, which BU delegated from `bu.edu` to the account; the
+   lookup needs no zone of its own). Both names ask for the same validation CNAME; leave it in place, as ACM renews
+   with it. The dashboard's certificate (`*.person.huron.research-test.bu.edu`) doesn't cover these hosts (a wildcard
+   covers one label). Request it as the dashboard's was (fargate `README.md`, "Dashboard DNS and Certificates"),
+   tagged with the context's `TAGS` without `Landscape`. Its ARN goes in each context's `DNS.certificateARN`.
 2. **The context**: copy `context/example.context.json` to `context/<landscape>.context.json` and set the real
-   values: the account, `TAGS.Landscape`, `ORIGIN.subdomain` (`<landscape>.lookup.person.huron.cssnprd.warhen.work`),
+   values: the account, `TAGS.Landscape`, `ORIGIN.subdomain` (`<landscape>.lookup.person.huron.research-test.bu.edu`),
    `DNS`, and `SHIBBOLETH` (the dashboard's settings and secret can be reused; this app's cookie,
    `person-lookup-auth`, keeps the two sign-ins apart). Leave out `INTEGRATION_CONFIG` and `SERVICE_SECRET` to use the
    default names.
@@ -85,8 +88,9 @@ Each deploy rotates the origin verification value, so page requests may briefly 
    ```
 
    It is also the way back in should the service lose every Admin (it doesn't apply the page's last-Admin rule).
-2. **Sign in** at `https://<landscape>.lookup.person.huron.cssnprd.warhen.work/`. Whether the IdP accepts the new
-   host's assertion consumer URL is known only now.
+2. **Sign in** at `https://<landscape>.lookup.person.huron.research-test.bu.edu/`. Whether the IdP accepts the new
+   host's assertion consumer URL is known only now (`shib-test.bu.edu` accepted the dashboard's
+   `research-test.bu.edu` hosts with the SP entity ID unchanged).
 3. **Check it** as the local server was checked: a search by BUID and by name, the picklists (filled by the first
    refresh; its log is `/aws/lambda/<stack>-refresh`), a token issued and exchanged against the `ApiUrl`, the audit
    trail.
