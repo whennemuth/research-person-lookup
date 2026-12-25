@@ -88,7 +88,8 @@ The local server needs nothing deployed and no AWS access:
 - **The page** (`templates/`) shows each role its tabs: Search for every role, API tokens for ApiUser and Admin,
   Administration (who holds which roles, and the audit trail) for Admin, and Your role (the role guides, below) for
   every role; a user without a role gets the no-access page. Its template, styles and script are read from
-  `templates/`, and the guides from `guides/`, on each page load, so an edit needs only a reload.
+  `templates/`, and the guides from `guides/`, on each page load, so an edit needs only a reload. On a phone (narrower
+  than 40rem) the fields fill the screen and each table row is a card, its cells labeled with their column headings.
 - **The search** answers `POST /api/search` (a JSON body of parameters); ApiUser and Admin also get a person's whole
   record. The Search tab's form asks it: one person by BUID, or a list fetched a page at a time up to the ceiling
   (2,000) and then narrowed in the page, with the request the API would take shown beneath.

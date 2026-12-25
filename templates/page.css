@@ -53,3 +53,33 @@ td.masked { font-family: monospace; font-size: .8rem; }
 .guide pre.mermaid-unavailable { background: #f6f6f6; text-align: left; padding: .5rem .75rem; }
 .guide pre.mermaid-unavailable::before { content: "This diagram could not be drawn. Its source:"; display: block; color: #a33; margin-bottom: .5rem; }
 .guide-table { overflow-x: auto; margin: .5rem 0 1rem; }
+/*
+ * Phones: one column, fields as wide as the screen and at 16px (so iOS doesn't zoom into one), the tab row scrolling
+ * sideways, and each table row a card whose cells take their column's heading as a label (data-label, set by page.js).
+ */
+@media (max-width: 40rem) {
+  header.bar { padding: .5rem 1rem; }
+  header.bar p { font-size: .85rem; }
+  main { padding: 0 1rem; margin-top: .75rem; }
+  .tabs { overflow-x: auto; scrollbar-width: none; }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tabs { gap: .15rem; }
+  .tabs button { flex: none; white-space: nowrap; padding: .5rem .45rem; font-size: .9rem; }
+  input, select, textarea { font-size: 1rem; }
+  button { min-height: 2.25rem; }
+  form#search .fields { grid-template-columns: 1fr; }
+  form#search .fields input, form#search .fields select { padding: .4rem .5rem; }
+  #narrow, form#issue input[name="label"], form#assign input[name="principal"], progress { width: 100%; box-sizing: border-box; }
+  .inline-form { flex-direction: column; align-items: stretch; }
+  .inline-form input, .inline-form select { width: 100%; box-sizing: border-box; }
+  table.assignments thead { display: none; }
+  table.assignments, table.assignments tbody, table.assignments tr { display: block; width: 100%; }
+  table.assignments tr { border: 1px solid #ddd; border-radius: 8px; padding: .4rem .75rem; margin-bottom: .6rem; box-sizing: border-box; }
+  table.assignments td { display: flow-root; border: none; padding: .2rem 0 .2rem 7.25rem; overflow-wrap: anywhere; }
+  table.assignments td[data-label]::before { content: attr(data-label); float: left; width: 6.5rem; margin-left: -7.25rem; color: #666; font-weight: 600; }
+  table.assignments td:not([data-label]) { padding-left: 0; }
+  table.assignments td:empty { display: none; }
+  table.assignments td.actions { text-align: right; }
+  table.display td { overflow-wrap: anywhere; }
+  .guide-tabs { gap: .25rem 1rem; }
+}

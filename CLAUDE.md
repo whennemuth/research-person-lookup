@@ -44,6 +44,9 @@ the checks are in [README.md](README.md); read the section you need. Workspace-w
   after code stays, unlike the dashboard's minifier. Run `npm run build` after changing `templates/`; a test fails
   while `src/templates/TemplateConstants.ts` is out of date. `templates/*.js` is un-ignored in `.gitignore` (the repo
   ignores `*.js` as compiled output).
+- **On a phone a `table.assignments` row is a card** (`templates/page.css`, under 40rem): `page.js` labels each cell
+  with its column's `<th>`, so such a table needs a heading per column (empty only over buttons, in a
+  `td.actions`), and a message row a single `colspan` cell. Check a page change at the mobile size too.
 - **The role guides are `guides/*.md`** (the Your role tab), built into `TemplateConstants.ts` with the templates:
   run `npm run build` after changing one, and update a role's guide with its work. Their conventions are in
   [guides/CLAUDE.md](guides/CLAUDE.md). The page loads Mermaid from jsDelivr; a Content-Security-Policy added later

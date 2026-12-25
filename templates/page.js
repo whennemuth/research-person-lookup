@@ -49,6 +49,32 @@
     tbody.appendChild(row);
   }
 
+  /*
+   * On a phone each table row is a card (page.css), so every cell takes its column's heading as a label: now for the
+   * rows there are, and again whenever a table's rows change. A message row (one cell across) and a cell under an
+   * empty heading (its buttons) take none.
+   */
+  function labelCells(table) {
+    var headings = Array.prototype.map.call(table.querySelectorAll('thead th'), function (th) { return th.textContent.trim(); });
+    Array.prototype.forEach.call(table.querySelectorAll('tbody tr'), function (row) {
+      if (row.querySelector('td[colspan]')) {
+        return;
+      }
+      Array.prototype.forEach.call(row.children, function (cell, i) {
+        if (headings[i]) {
+          cell.setAttribute('data-label', headings[i]);
+        }
+      });
+    });
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('table.assignments'), function (table) {
+    labelCells(table);
+    var body = table.querySelector('tbody');
+    if (body) {
+      new MutationObserver(function () { labelCells(table); }).observe(body, { childList: true });
+    }
+  });
+
   /* Tabs: the one named by the address's #, else the first. onShow[id], if any, runs each time its tab is shown. */
   var buttons = Array.prototype.slice.call(document.querySelectorAll('.tabs button'));
   var onShow = {};
