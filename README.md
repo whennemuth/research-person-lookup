@@ -86,9 +86,9 @@ The local server needs nothing deployed and no AWS access:
   or with live sources from the landscape's Huron (about 10 seconds, once per server start). `GET /api/orgs` and
   `GET /api/roles` serve them as picklists, with an ETag.
 - **The page** (`templates/`) shows each role its tabs: Search for every role, API tokens for ApiUser and Admin,
-  Administration (who holds which roles, and the audit trail) for Admin; a user without a role gets the no-access
-  page. Its template,
-  styles and script are read from `templates/` on each page load, so an edit needs only a reload.
+  Administration (who holds which roles, and the audit trail) for Admin, and Your role (the role guides, below) for
+  every role; a user without a role gets the no-access page. Its template, styles and script are read from
+  `templates/`, and the guides from `guides/`, on each page load, so an edit needs only a reload.
 - **The search** answers `POST /api/search` (a JSON body of parameters); ApiUser and Admin also get a person's whole
   record. The Search tab's form asks it: one person by BUID, or a list fetched a page at a time up to the ceiling
   (2,000) and then narrowed in the page, with the request the API would take shown beneath.
@@ -366,10 +366,36 @@ fails a request. Records are kept 90 days (TTL on `expiresAt`). The Administrati
 | `AUDIT_TABLE` | The audit table (partition `pk`, sort `sk`, the `actor-index`), deployed |
 | `AUDIT_HMAC_KEY` | Locally, the masks' key (at least 16 characters), else a key made at start-up. Deployed, the service secret's `auditHmacKey` |
 
+## Role guides
+
+`guides/*.md` are the page's **Your role** tab: `overview.md` for everyone with a role, and one guide per role
+(`ROLE_GUIDES` in `src/templates/Guides.ts`). A person sees the guide of every role their roles cover, most capable
+first, so an Admin also sees ApiUser's and Searcher's, and each guide covers only what its role adds. Diagrams are
+```` ```mermaid ```` blocks. The Markdown is converted to HTML with `marked` at build time (and locally on each page
+load; `src/templates/Markdown.ts`), and Mermaid.js, loaded from jsDelivr when the tab is first shown, draws the
+diagrams in the browser (`templates/page.js`). The approach is pi-status's. When a role's work changes, update its
+guide in the same change.
+
+Each diagram color has one meaning in every guide, as in pi-status. Copy the `classDef` lines a diagram needs into it
+(so the colors also show in VS Code and GitHub previews), then assign them with `class <node ids> <name>`:
+
+| Class | Meaning | Definition |
+|---|---|---|
+| `you` | The steps the guide's reader takes | `classDef you fill:#dbe8f6,stroke:#2c5a8c,stroke-width:2px,color:#1f2328` |
+| `other` | Someone or something else: another role, the service, CDM or Huron | `classDef other fill:#f1f2f4,stroke:#8c959f,color:#1f2328` |
+| `good` | A good outcome or settled state (found, active, replaced) | `classDef good fill:#e3f4e6,stroke:#1a7f37,color:#1f2328` |
+| `wait` | Waiting or needs attention | `classDef wait fill:#fff3d6,stroke:#9a6700,color:#1f2328` |
+| `stop` | Stopped or ended (no one found, refused, revoked, expired) | `classDef stop fill:#fbe4e3,stroke:#c4302b,stroke-dasharray:5 3,color:#1f2328` |
+
+Sequence diagrams don't take classes: put the reader's participant in `box rgb(219,232,246) You … end`. Decision
+diamonds and start and end points keep Mermaid's default look unless a class says otherwise. Keep each line of a
+label to about 22 characters (break it with `<br/>`): Mermaid wraps longer ones awkwardly. Mermaid turns an email
+address in a label into an "Unsupported markdown: link": keep addresses out of diagrams.
+
 ## Check your work
 
-- `npm run build`: write the page's constants from `templates/` (`npm run build:templates`), then type-check (`tsc`,
-  no output files). A test fails when the constants are out of date.
+- `npm run build`: write the page's constants from `templates/` and `guides/` (`npm run build:templates`), then
+  type-check (`tsc`, no output files). A test fails when the constants are out of date.
 - `npm test`: the Jest tests.
 - `npx cdk synth`: synthesize the stack from the example context (no AWS needed); `-c landscape=<name>` for a
   landscape's (AWS needed). The CDK tests synthesize without bundling the Lambdas; a real synth bundles them.
@@ -389,8 +415,9 @@ fails a request. Records are kept 90 days (TTL on `expiresAt`). The Administrati
 | `src/lists/` | The org and role tables (in memory and DynamoDB) and their refresh |
 | `src/search/` | The search core: parameters, rules, Huron's filter syntax, responses; `live/` asks the real CDM and Huron |
 | `src/services/` | `ServiceProvider`, the service's secret (and its harness), and in `offline/` the sample users, people, units and roles and the stand-in sources |
-| `src/templates/` | The template service, and the constants `npm run build:templates` writes |
+| `src/templates/` | The template service, the guides' Markdown conversion and which guides a person sees, and the constants `npm run build:templates` writes |
 | `templates/` | The page: its Mustache template, styles and script |
+| `guides/` | The role guides, Markdown with Mermaid diagrams, shown on the page's Your role tab |
 | `scripts/` | The local launcher, its options, the local sign-in, and the template build |
 | `docs/` | The API's reference (`API.md`) and deploying a landscape (`DEPLOYMENT.md`) |
 | `test/` | Jest tests |

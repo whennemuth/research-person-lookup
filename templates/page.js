@@ -49,8 +49,12 @@
     tbody.appendChild(row);
   }
 
-  /* Tabs: the one named by the address's #, else the first */
+  /* Tabs: the one named by the address's #, else the first. onShow[id], if any, runs each time its tab is shown. */
   var buttons = Array.prototype.slice.call(document.querySelectorAll('.tabs button'));
+  var onShow = {};
+  if (data.guides) {
+    onShow.role = guidesTab();
+  }
   function showTab(id) {
     buttons.forEach(function (button) {
       var selected = button.getAttribute('data-tab') === id;
@@ -60,6 +64,9 @@
         panel.hidden = !selected;
       }
     });
+    if (onShow[id]) {
+      onShow[id]();
+    }
   }
   if (buttons.length) {
     buttons.forEach(function (button) {
@@ -85,6 +92,78 @@
   }
   if (data.audit) {
     auditView();
+  }
+
+  /*
+   * Your role: the guides arrive as HTML, converted at build time, and their diagrams as Mermaid source in
+   * <pre class="mermaid">, which Mermaid.js draws here. Mermaid is loaded only when the tab is first shown (it's large,
+   * and most visits don't need it), and a guide's diagrams are drawn when the guide is shown: Mermaid measures text and
+   * shapes, which it can't do in a hidden element. Adapted from pi-status's public/js/guides.js.
+   * Answers what to do each time the tab is shown.
+   */
+  function guidesTab() {
+    var MERMAID_URL = 'https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js';
+    var root = document.getElementById('tab-role');
+    var guideButtons = Array.prototype.slice.call(root.querySelectorAll('.guide-tabs button'));
+    var loading;
+
+    function loadMermaid() {
+      if (!loading) {
+        loading = new Promise(function (resolve, reject) {
+          if (window.mermaid) {
+            resolve(window.mermaid);
+            return;
+          }
+          var script = document.createElement('script');
+          script.src = MERMAID_URL;
+          script.onload = function () {
+            window.mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', theme: 'neutral' });
+            resolve(window.mermaid);
+          };
+          script.onerror = function () {
+            loading = undefined;
+            reject(new Error('Mermaid could not be loaded from ' + MERMAID_URL));
+          };
+          document.head.appendChild(script);
+        });
+      }
+      return loading;
+    }
+
+    /* Draw a guide's diagrams not drawn yet; a diagram that can't be drawn shows its source and a note */
+    async function draw(pane) {
+      var pending = Array.prototype.slice.call(pane.querySelectorAll('pre.mermaid:not([data-processed])'));
+      if (!pending.length) {
+        return;
+      }
+      try {
+        var mermaid = await loadMermaid();
+        await mermaid.run({ nodes: pending, suppressErrors: true });
+      } catch (error) {
+        console.error('The diagrams could not be drawn:', error);
+        pending.forEach(function (pre) { pre.classList.add('mermaid-unavailable'); });
+      }
+    }
+
+    function showGuide(id) {
+      guideButtons.forEach(function (button) {
+        var name = button.getAttribute('data-guide');
+        button.setAttribute('aria-selected', name === id ? 'true' : 'false');
+        document.getElementById('guide-' + name).hidden = name !== id;
+      });
+      draw(document.getElementById('guide-' + id));
+    }
+
+    guideButtons.forEach(function (button) {
+      button.addEventListener('click', function () { showGuide(button.getAttribute('data-guide')); });
+    });
+
+    return function () {
+      var current = guideButtons.filter(function (button) { return button.getAttribute('aria-selected') === 'true'; })[0];
+      if (current) {
+        showGuide(current.getAttribute('data-guide'));
+      }
+    };
   }
 
   /* A person's name, as one line */

@@ -107,9 +107,9 @@ describe('the local server\'s handlers', () => {
 
   it('shows each role its tabs, and a user without a role whom to ask', async () => {
     const tabsOf = async (user: string) => [...(await as(user)('GET', '/')).body.matchAll(/<button[^>]*data-tab="(\w+)"/g)].map(match => match[1]);
-    expect(await tabsOf('bugs')).toEqual(['showcase', 'tokens', 'admin']);
-    expect(await tabsOf('porky')).toEqual(['showcase', 'tokens']);
-    expect(await tabsOf('daffy')).toEqual(['showcase']);
+    expect(await tabsOf('bugs')).toEqual(['showcase', 'tokens', 'admin', 'role']);
+    expect(await tabsOf('porky')).toEqual(['showcase', 'tokens', 'role']);
+    expect(await tabsOf('daffy')).toEqual(['showcase', 'role']);
     const elmer = await as('elmer')('GET', '/');
     expect(elmer.status).toBe(200);
     expect(elmer.body).toContain('You have no access to this service');
@@ -133,10 +133,28 @@ describe('the local server\'s handlers', () => {
     expect(data).toEqual({
       principal: 'bugs', showcase: true, fullRecords: true, apiUrl: 'http://localhost:3000',
       limits: { ceiling: 2000, maxRoles: 5, pageSize: 200 },
-      tokens: true, admin: true, audit: true, roles: expect.arrayContaining([expect.objectContaining({ name: 'Searcher' })])
+      tokens: true, admin: true, audit: true, roles: expect.arrayContaining([expect.objectContaining({ name: 'Searcher' })]),
+      guides: true
     });
     expect(JSON.parse((await as('daffy')('GET', '/')).body.match(/id="page-data">(.*?)<\/script>/s)![1]))
       .toEqual(expect.objectContaining({ principal: 'daffy', showcase: true, fullRecords: false, tokens: false, admin: false, audit: false, roles: [] }));
+  });
+
+  it('shows on Your role the guide of every role a person\'s roles cover, most capable first, then the overview', async () => {
+    const guidesOf = async (user: string) => [...(await as(user)('GET', '/')).body.matchAll(/<button[^>]*data-guide="([\w-]+)"[^>]*>([^<]*)</g)]
+      .map(match => `${match[1]}:${match[2]}`);
+    expect(await guidesOf('bugs')).toEqual(['admin:Admin', 'api-user:ApiUser', 'searcher:Searcher', 'overview:How Person Lookup works']);
+    expect(await guidesOf('porky')).toEqual(['api-user:ApiUser', 'searcher:Searcher', 'overview:How Person Lookup works']);
+    expect(await guidesOf('daffy')).toEqual(['searcher:Searcher', 'overview:How Person Lookup works']);
+    const page = (await as('daffy')('GET', '/')).body;
+    // The first guide is shown and the rest hidden; a diagram arrives as its source, for Mermaid in the browser
+    expect(page).toMatch(/<article class="guide" id="guide-searcher" role="tabpanel" >/);
+    expect(page).toMatch(/<article class="guide" id="guide-overview" role="tabpanel" hidden>/);
+    expect(page).toContain('<pre class="mermaid">flowchart TD');
+    expect(page).not.toContain('id="guide-admin"');
+    const elmer = (await as('elmer')('GET', '/')).body;
+    expect(elmer).not.toContain('data-guide=');
+    expect(JSON.parse(elmer.match(/id="page-data">(.*?)<\/script>/s)![1]).guides).toBe(false);
   });
 
   it('answers /api/me with the principal, roles and actions; USER_ROLES overrides the local user\'s', async () => {

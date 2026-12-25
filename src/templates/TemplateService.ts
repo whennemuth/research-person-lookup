@@ -1,14 +1,15 @@
 /**
  * Renders the page from templates/: the Mustache template with its styles and script inlined, so the page makes no
- * requests of its own for them. A local run reads and compacts the files on every render (an edit needs only a
- * reload); otherwise they come compacted from TemplateConstants.ts, which `npm run build` writes
- * (scripts/BuildTemplates.ts).
+ * requests of its own for them, and the role guides from guides/. A local run reads (and compacts or converts) the
+ * files on every render (an edit needs only a reload); otherwise they come from TemplateConstants.ts, which
+ * `npm run build` writes (scripts/BuildTemplates.ts).
  */
 import * as fs from 'fs';
 import Mustache from 'mustache';
 import * as path from 'path';
 import { compact, kindOf } from './Compact';
-import { TEMPLATE_FILES } from './TemplateConstants';
+import type { ConvertedGuide } from './Markdown';
+import { GUIDES, TEMPLATE_FILES } from './TemplateConstants';
 
 const TEMPLATES_DIR = path.join(__dirname, '..', '..', 'templates');
 
@@ -25,6 +26,19 @@ export class TemplateService {
       throw new Error(`No template ${name}: run npm run build:templates`);
     }
     return content;
+  }
+
+  /**
+   * The role guides (guides/*.md) as HTML, by name: converted from the files on each call locally (an edit shows on
+   * reload), else built into the constants
+   */
+  guides(): Record<string, ConvertedGuide> {
+    if (this.fromFiles) {
+      // Required here, not imported: marked is needed only where the guides are converted
+      const { convertGuides } = require('./Markdown') as typeof import('./Markdown');
+      return convertGuides();
+    }
+    return GUIDES;
   }
 
   /**

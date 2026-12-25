@@ -4,7 +4,8 @@
  *
  * Every request passes, in order: origin verification (it came through CloudFront), the sign-in (the edge functions'
  * JWT, verified), and the gate (src/authorization/Gate.ts: the action the route needs, deny by default). Then:
- * - `GET /`: the page, its tabs by role, or the no-access page;
+ * - `GET /`: the page, its tabs by role (with "Your role", the role guides: src/templates/Guides.ts), or the no-access
+ *   page;
  * - `GET /api/me`: who is asking, their roles and actions;
  * - `POST /api/search`: the showcase's search (people:search; whole records with person:full);
  * - `GET /api/orgs`, `GET /api/roles`: the picklists, with an ETag (lists:read);
@@ -26,6 +27,7 @@ import { verifyOrigin } from '../platform/handlers/OriginVerification';
 import { Authenticator } from '../platform/services/Authentication';
 import { ServiceProvider } from '../services/ServiceProvider';
 import { SAMPLE_USERS } from '../services/offline/SampleUsers';
+import { guidesFor } from '../templates/Guides';
 import { AccessRoutes } from './AccessRoutes';
 import { JSON_HEADERS, bodyOf, describe, html, json, picklistResponse, searchResponse } from './Responses';
 import { TokenRoutes } from './TokenRoutes';
@@ -213,8 +215,11 @@ const page = async (access: Access): Promise<string> => {
   const tabs = [
     access.may('people:search') && { id: 'showcase', label: 'Search' },
     access.may('tokens:own') && { id: 'tokens', label: 'API tokens' },
-    access.may('access:admin') && { id: 'admin', label: 'Administration' }
+    access.may('access:admin') && { id: 'admin', label: 'Administration' },
+    roles.length > 0 && { id: 'role', label: 'Your role' }
   ].filter(Boolean);
+  const templates = ServiceProvider.getTemplates();
+  const guides = roles.length ? guidesFor(roles, templates.guides()) : [];
   const switcher = ServiceProvider.isOffline() && process.env.LOCAL_USER_SWITCHER === 'true'
     ? SAMPLE_USERS.map(user => ({
       href: `${SWITCH_USER_PATH}?user=${encodeURIComponent(user.buPrincipal)}`,
@@ -238,6 +243,7 @@ const page = async (access: Access): Promise<string> => {
     tokens: access.may('tokens:own'),
     admin: access.may('access:admin'),
     audit: access.may('audit:read'),
+    guides,
     switcher
   };
   const pageData = {
@@ -249,9 +255,10 @@ const page = async (access: Access): Promise<string> => {
     tokens: access.may('tokens:own'),
     admin: access.may('access:admin'),
     audit: access.may('audit:read'),
-    roles: access.may('access:admin') ? ROLES.map(role => ({ name: role.name, description: role.description, actions: [...role.actions] })) : []
+    roles: access.may('access:admin') ? ROLES.map(role => ({ name: role.name, description: role.description, actions: [...role.actions] })) : [],
+    guides: guides.length > 0
   };
-  return ServiceProvider.getTemplates().renderPage(view, pageData);
+  return templates.renderPage(view, pageData);
 };
 
 /** The API's URL for the showcase's request display, or none where it isn't set */

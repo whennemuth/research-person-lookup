@@ -5,7 +5,8 @@
 - **`LocalSignIn.ts` (copied)** signs every page request in as the local user with a JWT made as `shibboleth-sp`'s
   `JwtTools` makes it, answers `/logout`, and switches between the sample users (`/local/switch-user?user=`).
   A sample user signs in with their sample claims; `USER_*` settings win over them.
-- **`BuildTemplates.ts`** writes `src/templates/TemplateConstants.ts` from `templates/`; `npm run build` runs it first.
+- **`BuildTemplates.ts`** writes `src/templates/TemplateConstants.ts` from `templates/` and `guides/` (converted to
+  HTML); `npm run build` runs it first.
 - **Port 3000 held after a stop:** on Windows, a stop from outside (stopping a backgrounded task) kills only the top
   of the `npm run dev` chain and leaves the server listening. Ctrl+C in a terminal and the preview pane's stop end it
   all. To clear a leftover, kill just the port-3000 listener; tsx, cmd and npm exit with it. The launch otherwise

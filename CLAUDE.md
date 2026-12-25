@@ -44,6 +44,10 @@ the checks are in [README.md](README.md); read the section you need. Workspace-w
   after code stays, unlike the dashboard's minifier. Run `npm run build` after changing `templates/`; a test fails
   while `src/templates/TemplateConstants.ts` is out of date. `templates/*.js` is un-ignored in `.gitignore` (the repo
   ignores `*.js` as compiled output).
+- **The role guides are `guides/*.md`** (the Your role tab), built into `TemplateConstants.ts` with the templates:
+  run `npm run build` after changing one, and update a role's guide with its work. Their conventions are in
+  [guides/CLAUDE.md](guides/CLAUDE.md). The page loads Mermaid from jsDelivr; a Content-Security-Policy added later
+  must allow it.
 - **Every `/api` route needs a mapping in `src/authorization/Gate.ts`**: an unmapped one is refused for everyone.
   `/api/v1/*` is the API handler's and passes no gate: `src/handlers/ApiHandler.ts` maps its own routes to actions.
 - **The API checks a JWT without reading a table**, so a revoked token's JWTs work until they expire (at most
@@ -66,7 +70,7 @@ the checks are in [README.md](README.md); read the section you need. Workspace-w
 - **A landscape's synth needs AWS** (the secret checks, the JWT public key, the Shibboleth construct's checks); the
   example context's doesn't, and leaves the sign-in out. The CDK tests skip bundling (`aws:cdk:bundling-stacks`).
 - Locally, the JWT signing key is made at start-up and tokens live in memory: a restart forgets both.
-- Directory-specific gotchas: [scripts/CLAUDE.md](scripts/CLAUDE.md).
+- Directory-specific gotchas: [scripts/CLAUDE.md](scripts/CLAUDE.md), [guides/CLAUDE.md](guides/CLAUDE.md).
 
 ## Related projects
 

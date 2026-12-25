@@ -172,6 +172,22 @@
       {{/audit}}
     </section>
     {{/admin}}
+
+    {{#guides.length}}
+    <!-- Your role: the guide of each role the person's roles cover, then the overview (src/templates/Guides.ts) -->
+    <section class="tab" id="tab-role" role="tabpanel">
+      <h2>Your role</h2>
+      <p class="hint">What each of your roles lets you do, and how the service works.</p>
+      <nav class="guide-tabs" role="tablist" aria-label="Guides">
+        {{#guides}}<button type="button" role="tab" data-guide="{{id}}" aria-controls="guide-{{id}}" aria-selected="{{first}}">{{label}}</button>{{/guides}}
+      </nav>
+      {{#guides}}
+      <article class="guide" id="guide-{{id}}" role="tabpanel" {{^first}}hidden{{/first}}>
+        {{{html}}}
+      </article>
+      {{/guides}}
+    </section>
+    {{/guides.length}}
     {{/noAccess}}
 
     {{#switcher.length}}

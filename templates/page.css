@@ -43,3 +43,13 @@ progress { width: 20rem; }
 .inline-form { display: flex; gap: 1rem; align-items: end; flex-wrap: wrap; font-size: .9rem; }
 td.masked { font-family: monospace; font-size: .8rem; }
 .inactive { color: #888; }
+/* Your role: the guides, with tabs of their own, and their Mermaid diagrams (drawn by page.js) */
+.guide-tabs { display: flex; flex-wrap: wrap; gap: 1.25rem; border-bottom: 1px solid #ddd; margin: .75rem 0 1rem; }
+.guide-tabs button { border: none; border-bottom: 2px solid transparent; background: none; padding: .3rem 0; cursor: pointer; color: #555; }
+.guide-tabs button[aria-selected="true"] { color: #222; font-weight: 600; border-bottom-color: #2c5a8c; }
+.guide[hidden] { display: none; }
+.guide h2 { font-size: 1.05rem; }
+.guide pre.mermaid { background: none; padding: 0; text-align: center; }
+.guide pre.mermaid-unavailable { background: #f6f6f6; text-align: left; padding: .5rem .75rem; }
+.guide pre.mermaid-unavailable::before { content: "This diagram could not be drawn. Its source:"; display: block; color: #a33; margin-bottom: .5rem; }
+.guide-table { overflow-x: auto; margin: .5rem 0 1rem; }
