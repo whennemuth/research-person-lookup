@@ -12,6 +12,29 @@ data: each search asks the systems of record (the BU source, CDM, and Huron) as 
 
 ## Getting access
 
+You sign in to the service's web page with your BU login and, once an Admin has given you the `ApiUser` role, issue
+an API token there for your program. Your program trades the token for a short-lived JWT and calls the API with that:
+
+```mermaid
+sequenceDiagram
+  actor admin as Admin of the service
+  actor you as You
+  participant page as Service web page
+  participant app as Your program
+  participant api as API
+  admin->>page: Give you the ApiUser role
+  you->>page: Sign in with your BU login
+  you->>page: Issue an API token
+  page-->>you: The API token, shown once
+  you->>app: Put the token in its secrets
+  app->>api: GET /api/v1/token/{userId}, with the API token
+  api-->>app: A JWT, valid for a short time
+  app->>api: Searches and picklist requests, with the JWT
+  api-->>app: Results
+```
+
+What you need:
+
 1. **A role.** An Admin of the service gives you `ApiUser`, which lets you issue API tokens. (`Searcher` uses the web
    page's search only.)
 2. **The API's URL.** The web page's **API tokens** tab shows it. It is the API Lambda's own Function URL
@@ -38,7 +61,8 @@ The answer is the JWT itself, as plain text (`Content-Type: text/plain`). It las
 never past the token's own expiry; get a new one when it runs out (a `401 INVALID_JWT`). `userId`, the last part of
 the path, is the token owner's buPrincipal (or `<buPrincipal>@bu.edu`).
 
-This is the shape of Huron's external-token exchange, so integration-huron-person's `AuthToken` does it:
+This endpoint answers in the same shape as Huron's external-token exchange, so if your program already uses
+integration-huron-person, its `AuthToken` client can do the exchange for you:
 
 ```typescript
 import { AuthToken } from 'integration-huron-person';

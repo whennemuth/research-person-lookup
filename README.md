@@ -5,8 +5,56 @@ no person data: each search asks the systems of record (the BU CDM source API an
 web page behind Shibboleth sign-in offers a showcase search, API token issuance and administration of the service's
 users and roles.
 
-Status: built and checked locally, with a CDK stack for each landscape, not yet deployed. How to deploy a landscape:
-[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). The API's reference, for client developers: [docs/API.md](docs/API.md).
+**Why use it.** Technically, a client could call the BU CDM and Huron APIs itself, so why use this service? A search
+here is one request; without the service, the client would do the same work itself, against two systems of record
+with different APIs. In design-pattern terms the service is a **Facade**: one simple interface in front of a more
+complicated set of subsystems. Its translation of parameters and records also draws on the **Adapter** pattern, and
+its tokens, roles, rate limit and audit are what an API gateway would add. What it does for a client:
+
+- **It picks the system, and falls back.** A BUID, the most exact parameter, goes first to CDM, BU's own record, and
+  a person found there is the answer. If CDM doesn't have them, the search asks Huron by BUID, then Huron with the
+  request's other parameters. Every other search goes to Huron, since CDM finds people by BUID only.
+- **It combines the parameters into Huron's query language.** A unit, given by its BU code or name, is matched in any
+  of a person's three unit fields (and, if asked, in the units below it). Roles are given by name. A person type
+  becomes conditions on the title the sync gives each person. Huron's filters have no parentheses, and the CDN in
+  front of Huron refuses long URLs, so the service writes the and/or groups itself. When a search is too long for one
+  request, it splits it over several and pages through them behind one cursor.
+- **It answers in one shape**: the same fields for a person whichever system found them, mapped as the sync maps
+  them into Huron.
+- **It turns away searches that can't work** before asking anyone: no parameters, a person type alone, or a unit or
+  role that doesn't exist.
+- **A client holds one API token**, not CDM's or Huron's credentials. Access goes by role, and every search is audited
+  with identifying values masked.
+
+**References & Deeper dives**: 
+  - How to deploy a landscape: [The CDK app](#the-cdk-app), [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+  - The API's reference, for client developers: [API tokens and the API](#api-tokens-and-the-api),
+    [docs/API.md](docs/API.md).
+  - The search rules in full: [The search](#the-search) and [Search Rules](docs/API.md#which-system-is-asked).
+
+## How it works
+
+Every request follows the same path: a caller starts it, one of the service's Lambda handlers (programs that AWS runs
+only when called) does the work, and the handler uses the data stores it needs.
+
+```mermaid
+flowchart LR
+  callers["Callers"]
+  lambda["Lambda handlers"]
+  subgraph data["Data Stores"]
+    sysrec["Systems of record, read-only"]
+    secmgr["AWS Secrets Manager"]
+    db[("DynamoDB tables")]
+  end
+
+  callers -- "UI, get token, refresh" --> lambda
+  lambda <--> sysrec
+  lambda <--> secmgr
+  lambda <--> db
+```
+
+Each kind of request has its own diagram below: the refresh in [Units and roles](#units-and-roles), the web page in
+[Roles and routes](#roles-and-routes), the API in [API tokens and the API](#api-tokens-and-the-api).
 
 ## Run it locally
 
@@ -74,8 +122,40 @@ credentials; with only the example context it runs without them, leaving out the
 
 `src/lists/` keeps Huron's units and roles in two tables, so the search and the picklists never read Huron's whole
 unit list on a request. The refresh (`Refresh.ts`) reads both lists, writes every entry, then deletes what it didn't
-see; it changes nothing when a read fails, and refuses to empty a table or delete more than half of it. Deployed, a
-refresh Lambda will run it daily and the other Lambdas read the tables again after an hour.
+see; it changes nothing when a read fails, and refuses to empty a table or delete more than half of it. Deployed, the
+refresh Lambda runs it each morning and once when the stack is first created, so the lists are never empty; the other
+Lambdas read the tables again after an hour.
+
+```mermaid
+flowchart LR
+  subgraph callers["Callers"]
+    schedule(["EventBridge schedule, daily"])
+    trigger(["CloudFormation trigger, once at stack creation"])
+  end
+
+  subgraph handlers["Lambda handlers"]
+    refresh["<b>Refresh handler</b> (RefreshHandler.ts)<br/>no routes: invoked"]
+  end
+
+  subgraph systems["Systems of record, read-only"]
+    huron["<b>Huron API</b><br/>units, roles<br/><i>HuronClient</i>"]
+  end
+  sm["<b>AWS Secrets Manager</b><br/>the service's secret,<br/>the integration config secret<br/><i>ServiceProvider.load()</i>"]
+
+  subgraph dynamo["DynamoDB tables"]
+    orgs[("orgs<br/><i>ListStores</i>")]
+    roles[("roles<br/><i>ListStores</i>")]
+  end
+
+  schedule --> refresh
+  trigger -.-> refresh
+
+  refresh -- "units, roles" --> huron
+  refresh --> sm
+
+  refresh -- rw --> orgs
+  refresh -- rw --> roles
+```
 
 To try a refresh (counts only; `LOOKUP_REFRESH_SOURCES=live` reads a landscape's Huron):
 
@@ -85,7 +165,7 @@ npx tsx src/lists/Refresh.ts
 
 ## The search
 
-`src/search/` decides which system to ask and how, with no Lambda or HTTP in it; both handlers will call it.
+`src/search/` decides which system to ask and how, with no Lambda or HTTP in it; both handlers call it.
 
 - **A BUID** goes to CDM first (a found person is answered as the sync would map them, through integration-huron-
   person's `DataMapper`), then to Huron by `sourceIdentifier`, then, if other parameters narrow it, rule 2.
@@ -106,6 +186,60 @@ LOOKUP_SEARCH_REQUEST='{"lastName":"Bunny"}' npx tsx src/search/live/LiveSearch.
 See `example-env.md` for its settings, live sources included.
 
 ## Roles and routes
+
+People use the service through its web page. CloudFront, Amazon's service in front of the page, sends anyone not yet
+signed in to BU's login (the BU Shibboleth IdP) and passes only signed-in requests on to the UI handler. Those
+requests are of two kinds:
+
+- **The page itself** (`GET /`): the parts of the page the person's roles allow (the tables below). A Searcher can
+  use the page's search, a showcase of what the API does: it shows, beneath each result, the request an application
+  would send the API for the same search.
+- **The page's own requests** (`/api/...`): searches, the picklists, tokens, role assignments and the audit trail.
+  Searches go to CDM and Huron as the API's do, and each one is recorded in the audit table.
+
+```mermaid
+flowchart LR
+  subgraph callers["Callers"]
+    person(["Person, in a browser"])
+  end
+
+  subgraph edge["CloudFront"]
+    cf["Distribution for<br/>&lt;landscape&gt;.lookup.person.huron.research-test.bu.edu<br/>with the Shibboleth sign-in edge functions"]
+  end
+  idp["BU Shibboleth IdP"]
+
+  subgraph handlers["Lambda handlers"]
+    ui["<b>UI handler</b> (UiHandler.ts)<br/>Function URL, reached only through CloudFront<br/>GET /<br/>GET /api/me<br/>POST /api/search<br/>GET /api/orgs, GET /api/roles<br/>GET /api/access<br/>GET, PUT, DELETE /api/access/{person}<br/>GET, POST /api/tokens<br/>DELETE /api/tokens/{tokenId}<br/>GET /api/audit"]
+  end
+
+  subgraph systems["Systems of record, read-only"]
+    cdm["<b>BU CDM source API</b><br/>people, current terms<br/><i>LiveCdmSource, BuCdmCurrentTermsDataSource</i>"]
+    huron["<b>Huron API</b><br/>people<br/><i>HuronClient</i>"]
+  end
+  sm["<b>AWS Secrets Manager</b><br/>the service's secret,<br/>the integration config secret<br/><i>ServiceProvider.load()</i>"]
+
+  subgraph dynamo["DynamoDB tables"]
+    orgs[("orgs<br/><i>ListStores</i>")]
+    roles[("roles<br/><i>ListStores</i>")]
+    access[("access<br/><i>AccessStore</i>")]
+    tokens[("tokens<br/><i>TokenStore</i>")]
+    audit[("audit<br/><i>AuditStore</i>")]
+  end
+
+  person -- HTTPS --> cf
+  cf -. "SAML sign-in" .- idp
+  cf -- "signed-in requests" --> ui
+
+  ui -- search --> cdm
+  ui -- search --> huron
+  ui --> sm
+
+  ui -- r --> orgs
+  ui -- r --> roles
+  ui -- rw --> access
+  ui -- rw --> tokens
+  ui -- rw --> audit
+```
 
 Every UI request passes origin verification (deployed: it came through CloudFront), the sign-in, and one gate
 (`src/authorization/Gate.ts`), which refuses by default: every `/api` route but `/api/me` needs an action, granted by
@@ -131,6 +265,49 @@ Who holds which role is in the access table (`src/authorization/AccessStore.ts`;
 sample users' roles). The no-access page names `ACCESS_CONTACT` as whom to ask, or else the service's Admins.
 
 ## API tokens and the API
+
+An application trades its API token for a JWT and searches with that. Every request counts against a per-token
+limit, and exchanges and searches are recorded in the audit table. How a developer gets a token and uses it, step by
+step: [docs/API.md](docs/API.md#getting-access).
+
+```mermaid
+flowchart LR
+  subgraph callers["Callers"]
+    client(["Client application, server to server"])
+  end
+
+  subgraph handlers["Lambda handlers"]
+    api["<b>API handler</b> (ApiHandler.ts)<br/>its own Function URL<br/>GET /api/v1/token/{userId}<br/>POST /api/v1/people/search<br/>GET /api/v1/orgs, GET /api/v1/roles"]
+  end
+
+  subgraph systems["Systems of record, read-only"]
+    cdm["<b>BU CDM source API</b><br/>people, current terms<br/><i>LiveCdmSource, BuCdmCurrentTermsDataSource</i>"]
+    huron["<b>Huron API</b><br/>people<br/><i>HuronClient</i>"]
+  end
+  sm["<b>AWS Secrets Manager</b><br/>the service's secret,<br/>the integration config secret<br/><i>ServiceProvider.load()</i>"]
+
+  subgraph dynamo["DynamoDB tables"]
+    orgs[("orgs<br/><i>ListStores</i>")]
+    roles[("roles<br/><i>ListStores</i>")]
+    access[("access<br/><i>AccessStore</i>")]
+    tokens[("tokens<br/><i>TokenStore</i>")]
+    rate[("rate<br/><i>RateStore</i>")]
+    audit[("audit<br/><i>AuditStore</i>")]
+  end
+
+  client -- "API token, then JWT" --> api
+
+  api -- search --> cdm
+  api -- search --> huron
+  api --> sm
+
+  api -- r --> orgs
+  api -- r --> roles
+  api -- r --> access
+  api -- rw --> tokens
+  api -- rw --> rate
+  api -- w --> audit
+```
 
 Programs call the API (`src/handlers/ApiHandler.ts`) with a JWT, which they get by exchanging an API token. Tokens
 are issued on the API tokens tab (`src/handlers/TokenRoutes.ts`), by anyone whose role grants `tokens:own`:

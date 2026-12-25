@@ -10,6 +10,8 @@ cdk.out
 # Context files hold real ARNs and settings; only the placeholder example is committed
 context/*.json
 !context/example.context.json
+# CDK's cache of a landscape's lookups (account and hosted zone), remade by a synth when missing
+cdk.context.json
 
 # Local launcher settings and harness variables
 scripts/LocalLaunch.env

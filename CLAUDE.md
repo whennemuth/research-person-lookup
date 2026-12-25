@@ -19,6 +19,8 @@ the checks are in [README.md](README.md); read the section you need. Workspace-w
   `ReadPeople` or `BuCdmPersonDataSource`, which log URLs; `DataMapper` runs with the console off (it logs a record
   it can't map). Errors name the parameter or the source and its status, never a value.
 - **Copied files name their source** in their first comment (pi-status, the fargate dashboard): keep it accurate.
+- **The README describes the service, not its progress**: status (built, deployed, what's next) goes in
+  `untracked/plan.md`.
 - **Never run `cdk deploy` without the user's go-ahead.**
 
 ## Gotchas

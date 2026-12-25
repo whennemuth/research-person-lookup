@@ -22,7 +22,7 @@ grants the Lambdas read access and passes the names, and each Lambda reads them 
 |---|---|---|---|
 | The integration config secret | The fargate stack | CDM's and Huron's endpoints and the integration's credentials: a `Config` | `INTEGRATION_CONFIG.secret` (a name or complete ARN; default `huron-person-fargate-processor/integration/_config/<landscape>`) |
 | The service's own secret | This service, made by a harness before the first deploy; outlives the stack | `apiJwtPrivateKey`, `apiJwtKid`, `auditHmacKey`, and optionally `huronPersonConfig`: a `Partial<Config>` laid over the integration config (the service's own credentials) | `SERVICE_SECRET.secretName` (default `person-lookup/<landscape>/service`) |
-| The Shibboleth secret | Shared with the fargate dashboard | The SAML and JWT keys the edge functions use. Only its JWT **public** key is read, at synth, for the UI Lambda. | `SHIBBOLETH.secret.secretArn` |
+| The Shibboleth secret | Shared by the apps under `research-test.bu.edu` (`research-test/shared/shibsp`), not the fargate dashboard's | The SAML service provider key, certificate and metadata, the JWT keys that sign the sign-in cookie, and the CloudFront challenge, which the edge functions use. Only its JWT **public** key is read, at synth, for the UI Lambda. | `SHIBBOLETH.secret.secretArn` |
 
 So the config chain for the search is: the service's own credentials, then the integration config secret
 (`src/search/live/LiveConfig.ts`). Rotating a token in either secret takes effect at each Lambda's next cold start,
@@ -39,8 +39,12 @@ with no redeploy. No secret value reaches a template or `cdk.out`.
    tagged with the context's `TAGS` without `Landscape`. Its ARN goes in each context's `DNS.certificateARN`.
 2. **The context**: copy `context/example.context.json` to `context/<landscape>.context.json` and set the real
    values: the account, `TAGS.Landscape`, `ORIGIN.subdomain` (`<landscape>.lookup.person.huron.research-test.bu.edu`),
-   `DNS`, and `SHIBBOLETH` (the dashboard's settings and secret can be reused; this app's cookie,
-   `person-lookup-auth`, keeps the two sign-ins apart). Leave out `INTEGRATION_CONFIG` and `SERVICE_SECRET` to use the
+   `DNS`, and `SHIBBOLETH`. For a `research-test.bu.edu` host, `SHIBBOLETH.secret.secretArn` is the shared service
+   provider secret `research-test/shared/shibsp` and `entityId` the `entityID` in its `sp-metadata` field
+   (`wildcarded.research-test.bu.edu`); the IdP's `entryPoint`, `logoutUrl` and `idpCert` are the dashboard's (one
+   IdP, `shib-test.bu.edu`). That entity ID's metadata registers no assertion consumer URLs: it relies on the IdP
+   skipping that check for signed requests, and the service provider signs them. This app's cookie, `person-lookup-auth`, keeps its sign-in apart from any
+   other app's. Leave out `INTEGRATION_CONFIG` and `SERVICE_SECRET` to use the
    default names.
 3. **The service's secret**, with the `LOOKUP_SERVICE_SECRET` harness (`src/services/ServiceSecret.ts`), in `.env`:
 
