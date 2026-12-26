@@ -22,6 +22,19 @@ the checks are in [README.md](README.md); read the section you need. Workspace-w
 - **The README describes the service, not its progress**: status (built, deployed, what's next) goes in
   `untracked/plan.md`.
 - **Never run `cdk deploy` without the user's go-ahead.**
+- **A change updates every document that describes what it changes**, in the same commit (the workspace rule). Here:
+
+  | A change to | Update |
+  |---|---|
+  | The API's routes, parameters, answers, errors or limits | `src/api/OpenApi.ts` (its descriptions and examples too, and `DOCUMENT_VERSION`), `docs/API.md`, README "API tokens and the API" and its diagram, `guides/api-user.md` |
+  | The page's tabs, buttons or `/api` routes | The guides that name them, README "Run it locally" and "Roles and routes" (diagram and tables), the help text in `templates/` |
+  | Roles, or what one can do | `guides/` (the role's, those above it, `overview.md`), README "Roles and routes", the specification's descriptions |
+  | How a search works | README ("Why use it", "The search"), `docs/API.md`, `guides/overview.md`, `guides/searcher.md`, the specification's descriptions |
+  | The audit, tokens or retention | README, `guides/admin.md`, `guides/api-user.md`, `guides/overview.md` |
+  | Settings, secrets, the stack | `docs/DEPLOYMENT.md`, `context/example.context.json`, `example-env.md`, `scripts/LocalLaunch.env.example`, README's variable tables |
+  | Files or directories | README "Layout", and header comments that name them |
+
+  A guide or template change needs `npm run build`.
 
 ## Gotchas
 
