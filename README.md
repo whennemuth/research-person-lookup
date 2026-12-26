@@ -248,6 +248,8 @@ flowchart LR
 Every UI request passes origin verification (deployed: it came through CloudFront), the sign-in, and one gate
 (`src/authorization/Gate.ts`), which refuses by default: every `/api` route but `/api/me` needs an action, granted by
 one of the person's roles (`src/authorization/Roles.ts`), and an `/api` route without a mapping is closed to everyone.
+Every response starts from the headers in `src/handlers/ResponseHeaders.ts`: not cached, `nosniff`, and JSON with its
+charset, since the sign-in's edge function turns a bare `application/json` into `text/html`.
 
 | Role | Can |
 |---|---|

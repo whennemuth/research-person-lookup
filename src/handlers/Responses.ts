@@ -6,9 +6,7 @@ import { LambdaFunctionUrlEvent, LambdaFunctionUrlResult } from '../platform/han
 import { OrgIndex, RoleIndex } from '../search/Lists';
 import { SearchError } from '../search/SearchError';
 import { ServiceProvider } from '../services/ServiceProvider';
-
-export const JSON_HEADERS = { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' };
-export const HTML_HEADERS = { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' };
+import { HTML_HEADERS, JSON_HEADERS } from './ResponseHeaders';
 
 export const json = (statusCode: number, body: unknown, headers: Record<string, string> = {}): LambdaFunctionUrlResult =>
   ({ statusCode, headers: { ...JSON_HEADERS, ...headers }, body: JSON.stringify(body) });
@@ -60,5 +58,5 @@ export const picklistResponse = async (event: LambdaFunctionUrlEvent, list: 'org
     return { statusCode: 304, headers: cacheHeaders };
   }
   const entries = [...index.entries].sort((a, b) => a.name.localeCompare(b.name) || a.hrn.localeCompare(b.hrn));
-  return { statusCode: 200, headers: { 'Content-Type': 'application/json', ...cacheHeaders }, body: JSON.stringify({ [list]: entries }) };
+  return { statusCode: 200, headers: { ...JSON_HEADERS, ...cacheHeaders }, body: JSON.stringify({ [list]: entries }) };
 };

@@ -70,6 +70,9 @@ the checks are in [README.md](README.md); read the section you need. Workspace-w
   added later must allow both. Swagger UI's files carry integrity hashes in `page.js`: a new version needs new ones.
 - **Every `/api` route needs a mapping in `src/authorization/Gate.ts`**: an unmapped one is refused for everyone.
   `/api/v1/*` is the API handler's and passes no gate: `src/handlers/ApiHandler.ts` maps its own routes to actions.
+- **Send JSON with `JSON_HEADERS`** (`src/handlers/ResponseHeaders.ts`), never a bare `application/json`: the Shibboleth
+  construct's viewer-response function turns exactly that into `text/html`, so a browser opening the route would run
+  markup in it. `test/LocalServer.test.ts` passes every GET route through that function.
 - **The API checks a JWT without reading a table**, so a revoked token's JWTs work until they expire (at most
   `API_JWT_LIFETIME_MINUTES`); the exchange is where a token is checked.
 - **The exchange answers in Huron's shape** (`GET /api/v1/token/{userId}`, the JWT as plain text) so

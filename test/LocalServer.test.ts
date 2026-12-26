@@ -1,5 +1,8 @@
 import Ajv from 'ajv';
+import { dirname, join } from 'path';
+import { ROUTES } from '../src/authorization/Gate';
 import { LambdaFunctionUrlEvent } from '../src/platform/handlers/LambdaTypes';
+import { verifyOrigin } from '../src/platform/handlers/OriginVerification';
 
 /**
  * The handlers as the local server runs them: the UI handler behind the local sign-in, the API handler on its own.
@@ -118,6 +121,57 @@ describe('the local server\'s handlers', () => {
     expect(elmer.body).not.toMatch(/<button[^>]*data-tab=/);
     const told = await as('elmer', { ACCESS_CONTACT: 'the research systems team' })('GET', '/');
     expect(told.body).toContain('Ask the research systems team to give you one');
+  });
+
+  describe('behind the sign-in\'s viewer-response edge function', () => {
+    const JSON_TYPE = 'application/json; charset=utf-8';
+
+    /** The type as a browser gets it: the headers passed through the deployed function itself, from the construct's package */
+    const typeAtBrowser = async (headers: Record<string, unknown> | undefined): Promise<string> => {
+      const built = join(dirname(require.resolve('shibboleth-sp-at-edge/package.json')), 'build', 'edge-viewer-response.js');
+      const { handler } = require(built) as { handler: (event: unknown) => Promise<{ headers: Record<string, { value: string }[]> }> };
+      const atEdge = Object.fromEntries(Object.entries(headers ?? {}).map(([key, value]) => [key.toLowerCase(), [{ key, value: `${value}` }]]));
+      const response = await handler({ Records: [{ cf: { response: { status: '200', headers: atEdge } } }] });
+      expect(response.headers['x-content-type-options']?.[0].value).toBe('nosniff');
+      return response.headers['content-type']?.[0].value;
+    };
+
+    it('answers every /api route as JSON, so a browser never runs what is in it', async () => {
+      quietly();
+      const bugs = as('bugs');
+      const label = '<img src=x onerror=alert(1)>';
+      expect((await bugs('POST', '/api/tokens', { label })).status).toBe(201);
+      const paths = Object.keys(ROUTES).filter(path => ROUTES[path].GET);
+      expect(paths).toContain('/api/tokens');
+      for (const path of paths) {
+        const answer = await bugs('GET', path);
+        expect([path, answer.status, await typeAtBrowser(answer.headers)]).toEqual([path, 200, JSON_TYPE]);
+      }
+      expect((await bugs('GET', '/api/tokens')).json.tokens[0].label).toBe(label);
+      expect(await typeAtBrowser((await bugs('POST', '/api/search', { sourceIdentifier: 'U90000005' })).headers)).toBe(JSON_TYPE);
+    });
+
+    it('answers its refusals as JSON, and the page as HTML', async () => {
+      quietly();
+      const daffy = as('daffy');
+      const refusals: [string, string, unknown, number][] = [
+        ['GET', '/api/audit', undefined, 403], ['GET', '/api/nothing', undefined, 403],
+        ['DELETE', '/api/me', undefined, 405], ['POST', '/api/search', '{', 400]
+      ];
+      for (const [method, path, body, status] of refusals) {
+        const answer = await daffy(method, path, body);
+        expect([path, answer.status, await typeAtBrowser(answer.headers)]).toEqual([path, status, JSON_TYPE]);
+      }
+      expect(await typeAtBrowser((await daffy('GET', '/')).headers)).toBe('text/html; charset=utf-8');
+
+      // Origin verification refuses in Lambda only
+      jest.spyOn(console, 'error').mockImplementation(() => undefined);
+      process.env.AWS_LAMBDA_FUNCTION_NAME = 'ui';
+      delete process.env.ORIGIN_VERIFY_SECRET;
+      const refused = verifyOrigin(event('GET', '/api/me'));
+      expect(refused?.statusCode).toBe(500);
+      expect(await typeAtBrowser(refused?.headers)).toBe(JSON_TYPE);
+    });
   });
 
   it('renders the page with its styles, script and data inlined, and the sample sources named', async () => {

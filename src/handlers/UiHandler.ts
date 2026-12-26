@@ -31,7 +31,7 @@ import { ServiceProvider } from '../services/ServiceProvider';
 import { SAMPLE_USERS } from '../services/offline/SampleUsers';
 import { guidesFor } from '../templates/Guides';
 import { AccessRoutes } from './AccessRoutes';
-import { JSON_HEADERS, bodyOf, describe, html, json, picklistResponse, searchResponse } from './Responses';
+import { bodyOf, describe, html, json, picklistResponse, searchResponse } from './Responses';
 import { TokenRoutes } from './TokenRoutes';
 
 /** Offline only: the user switcher's path (answered by the local sign-in, scripts/LocalSignIn.ts) */
@@ -76,7 +76,7 @@ const answer = async (event: LambdaFunctionUrlEvent, method: string, path: strin
   try {
     const { access, refusal } = await ServiceProvider.getGate().check(method, path, principal);
     if (refusal) {
-      return { ...json(refusal.status, refusal.body), headers: { ...JSON_HEADERS, ...(refusal.headers ?? {}) } };
+      return json(refusal.status, refusal.body, refusal.headers);
     }
     if (path === '/api/me') {
       return json(200, {

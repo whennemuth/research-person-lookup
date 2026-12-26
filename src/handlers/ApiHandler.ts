@@ -22,6 +22,7 @@ import { Action, ROLES, actionsOf } from '../authorization/Roles';
 import { LambdaFunctionUrlEvent, LambdaFunctionUrlResult } from '../platform/handlers/LambdaTypes';
 import { isRunningInLambda } from '../platform/Utils';
 import { API_URL, ServiceProvider } from '../services/ServiceProvider';
+import { TEXT_HEADERS } from './ResponseHeaders';
 import { bodyOf, describe, headerOf, json, picklistResponse, searchResponse } from './Responses';
 
 export const TOKEN_PATH = /^\/api\/v1\/token\/([^/]+)$/;
@@ -143,7 +144,7 @@ const exchangeResponse = async (event: LambdaFunctionUrlEvent, rawUserId: string
     });
   }
   if (result.status === 200) {
-    return { statusCode: 200, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' }, body: result.jwt };
+    return { statusCode: 200, headers: TEXT_HEADERS, body: result.jwt };
   }
   return result.status === 429
     ? rateLimited(result.message, result.retryAfterSeconds ?? 60)
