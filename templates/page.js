@@ -114,6 +114,9 @@
   if (data.guides) {
     onShow.role = guidesTab();
   }
+  if (data.showcase) {
+    onShow.api = apiTab();
+  }
   /* On a narrow screen the tabs are a menu (templates/page.css): open or close it */
   var side = document.querySelector('.side');
   var menu = document.getElementById('menu');
@@ -248,6 +251,63 @@
       var current = guideButtons.filter(function (button) { return button.getAttribute('aria-selected') === 'true'; })[0];
       if (current) {
         showGuide(current.getAttribute('data-guide'));
+      }
+    };
+  }
+
+  /*
+   * API: the specification (GET /api/openapi.json), drawn by Swagger UI, which is loaded from jsDelivr when the tab is
+   * first shown (it's large, and most visits don't need it). Read only: the API takes no calls from a browser, so there
+   * is no "Try it out" and no Authorize. Answers what to do each time the tab is shown.
+   */
+  function apiTab() {
+    var SWAGGER_URL = 'https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.36.0/';
+    var status = document.getElementById('api-status');
+    var started = false;
+
+    /* Load a script or stylesheet, refused by the browser unless it is the very file these hashes were made from */
+    function load(tag, attributes, integrity) {
+      return new Promise(function (resolve, reject) {
+        var node = el(tag, null, Object.assign({ integrity: integrity, crossorigin: 'anonymous' }, attributes));
+        node.onload = resolve;
+        node.onerror = function () {
+          node.remove();
+          reject(new Error('Swagger UI could not be loaded from ' + SWAGGER_URL + '. You can still download it.'));
+        };
+        document.head.appendChild(node);
+      });
+    }
+
+    function nothing() {
+      return function () { return null; };
+    }
+
+    return async function () {
+      if (started) {
+        return;
+      }
+      started = true;
+      say(status, 'Loading…');
+      try {
+        var parts = await Promise.all([
+          call('GET', '/api/openapi.json'),
+          load('script', { src: SWAGGER_URL + 'swagger-ui-bundle.js' }, 'sha384-fUpRgC19yPykTqzdrUbdAg8NTiu16NEKf9U12J+IJWCg8/1mEI8f2+PEIz60Wyd+'),
+          load('link', { rel: 'stylesheet', href: SWAGGER_URL + 'swagger-ui.css' }, 'sha384-z/AtSaOHGn5MJ5auAHXUypohywlIWLBZo1jeGmhdpVIbCnFhxAH92cwdV41oyINc')
+        ]);
+        window.SwaggerUIBundle({
+          spec: parts[0],
+          domNode: document.getElementById('api-spec'),
+          supportedSubmitMethods: [],
+          docExpansion: 'list',
+          defaultModelRendering: 'model',
+          defaultModelExpandDepth: 3,
+          defaultModelsExpandDepth: -1,
+          plugins: [function () { return { wrapComponents: { authorizeBtn: nothing, authorizeOperationBtn: nothing } }; }]
+        });
+        say(status, '');
+      } catch (error) {
+        started = false;
+        say(status, 'The specification could not be shown: ' + error.message, 'bad');
       }
     };
   }

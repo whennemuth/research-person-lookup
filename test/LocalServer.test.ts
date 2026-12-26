@@ -1,3 +1,4 @@
+import Ajv from 'ajv';
 import { LambdaFunctionUrlEvent } from '../src/platform/handlers/LambdaTypes';
 
 /**
@@ -172,6 +173,7 @@ describe('the local server\'s handlers', () => {
     { method: 'POST', path: '/api/search', body: { lastName: 'Bunny' }, allowed: ['bugs', 'porky', 'daffy'] },
     { method: 'GET', path: '/api/orgs', allowed: ['bugs', 'porky', 'daffy'] },
     { method: 'GET', path: '/api/roles', allowed: ['bugs', 'porky', 'daffy'] },
+    { method: 'GET', path: '/api/openapi.json', allowed: ['bugs', 'porky', 'daffy'] },
     { method: 'GET', path: '/api/access', allowed: ['bugs'] },
     { method: 'GET', path: '/api/access/daffy', allowed: ['bugs'] },
     { method: 'PUT', path: '/api/access/daffy', body: { roles: ['Searcher'] }, allowed: ['bugs'] },
@@ -310,6 +312,65 @@ describe('the local server\'s handlers', () => {
       quietly();
       expect((await porky.api('GET', '/api/v1/orgs', bearer(jwt))).json.orgs).toHaveLength(12);
       expect((await porky.api('GET', '/api/v1/roles', bearer(jwt))).status).toBe(200);
+    });
+
+    it('answers as its specification says', async () => {
+      const { porky, token, issued: view } = await issued();
+      const spec = (await porky('GET', '/api/openapi.json')).json;
+      expect(spec.servers[0].url).toBe('http://localhost:3000');
+      const ajv = new Ajv({ strict: false, allErrors: true });
+      /** Whether an answer fits what the specification says of its status; its $refs are resolved within the document */
+      const fits = (method: string, path: string, answer: Answer): void => {
+        const described = spec.paths[path][method].responses[answer.status];
+        expect(described).toBeDefined();
+        const schema = described.content?.['application/json']?.schema;
+        if (schema) {
+          const check = ajv.compile({ ...schema, components: spec.components });
+          check(answer.json);
+          expect({ path, status: answer.status, errors: check.errors }).toEqual({ path, status: answer.status, errors: null });
+        }
+      };
+      quietly();
+      const TOKEN = '/api/v1/token/{userId}';
+      const SEARCH = '/api/v1/people/search';
+      const exchanged = await porky.api('GET', '/api/v1/token/porky', bearer(token));
+      fits('get', TOKEN, exchanged);
+      fits('get', TOKEN, await porky.api('GET', '/api/v1/token/bugs', bearer(token)));
+      fits('get', TOKEN, await porky.api('GET', '/api/v1/token/porky'));
+      const jwt = bearer(exchanged.body);
+
+      const one = await porky.api('POST', SEARCH, jwt, { sourceIdentifier: 'U90000005' });
+      expect(one.json.display).toBeDefined();
+      const several = await porky.api('POST', SEARCH, jwt, { orgId: '10000010', includeSubUnits: true, pageSize: 2 });
+      expect(several.json.people).toHaveLength(2);
+      expect(several.json.cursor).toBeDefined();
+      const none = await porky.api('POST', SEARCH, jwt, { lastName: 'Nobody' });
+      expect(none.json.people).toEqual([]);
+      const refused = [
+        [{}, 'INVALID_SEARCH'], [{ orgId: 'nowhere' }, 'UNKNOWN_ORG'], [{ roles: 'Wizard' }, 'UNKNOWN_ROLE'], [{ lastName: 'Duck', cursor: 'x' }, 'BAD_CURSOR']
+      ] as const;
+      for (const [body, error] of refused) {
+        const answer = await porky.api('POST', SEARCH, jwt, body);
+        expect(answer).toMatchObject({ status: 400, json: { error } });
+        fits('post', SEARCH, answer);
+      }
+      for (const answer of [one, several, none, await porky.api('POST', SEARCH, {}, {}), await porky.api('POST', SEARCH, bearer('x'), {})]) {
+        fits('post', SEARCH, answer);
+      }
+
+      for (const path of ['/api/v1/orgs', '/api/v1/roles']) {
+        const list = await porky.api('GET', path, jwt);
+        expect(list.status).toBe(200);
+        fits('get', path, list);
+        const held = await porky.api('GET', path, { ...jwt, 'if-none-match': list.headers.ETag as string });
+        expect(held.status).toBe(304);
+        fits('get', path, held);
+      }
+
+      await porky('DELETE', `/api/tokens/${view.tokenId}`);
+      const revoked = await porky.api('GET', '/api/v1/token/porky', bearer(token));
+      expect(revoked.json.error).toBe('TOKEN_REVOKED');
+      fits('get', TOKEN, revoked);
     });
 
     it('refuses a token that is wrong, another user\'s, revoked, expired or whose owner lost ApiUser', async () => {

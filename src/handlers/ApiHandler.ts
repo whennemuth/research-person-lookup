@@ -24,10 +24,10 @@ import { isRunningInLambda } from '../platform/Utils';
 import { API_URL, ServiceProvider } from '../services/ServiceProvider';
 import { bodyOf, describe, headerOf, json, picklistResponse, searchResponse } from './Responses';
 
-const TOKEN_PATH = /^\/api\/v1\/token\/([^/]+)$/;
+export const TOKEN_PATH = /^\/api\/v1\/token\/([^/]+)$/;
 
-/** The routes a JWT opens, by path and method, with the action each needs */
-const ROUTES: { [path: string]: { [method: string]: Action } } = {
+/** The routes a JWT opens, by path and method, with the action each needs. Each is described in src/api/OpenApi.ts too */
+export const ROUTES: { [path: string]: { [method: string]: Action } } = {
   '/api/v1/people/search': { POST: 'people:search' },
   '/api/v1/orgs': { GET: 'lists:read' },
   '/api/v1/roles': { GET: 'lists:read' }

@@ -9,12 +9,14 @@
  * - `GET /api/me`: who is asking, their roles and actions;
  * - `POST /api/search`: the showcase's search (people:search; whole records with person:full);
  * - `GET /api/orgs`, `GET /api/roles`: the picklists, with an ETag (lists:read);
+ * - `GET /api/openapi.json`: the API's specification, for the API tab (people:search, src/api/OpenApi.ts);
  * - `/api/access[/{person}]`: who holds which roles (access:admin, src/handlers/AccessRoutes.ts);
  * - `/api/tokens[/{tokenId}]`: API tokens (tokens:own; tokens:all for others', src/handlers/TokenRoutes.ts);
  * - `GET /api/audit`: the audit trail, newest first (audit:read; `?actor=&event=&limit=&cursor=`).
  * Searches, token issues and revocations, and role changes are recorded in the audit trail once answered, refusals
  * included (src/audit/Audit.ts).
  */
+import { openApiDocument } from '../api/OpenApi';
 import { auditedParameters, errorCodeOf, record, searchCounts } from '../audit/Audit';
 import { AUDIT_EVENTS, AuditError, AuditEvent } from '../audit/AuditStore';
 import { Access } from '../authorization/Gate';
@@ -91,6 +93,9 @@ const answer = async (event: LambdaFunctionUrlEvent, method: string, path: strin
     }
     if (path === '/api/orgs' || path === '/api/roles') {
       return await picklistResponse(event, path === '/api/orgs' ? 'orgs' : 'roles');
+    }
+    if (path === '/api/openapi.json') {
+      return json(200, openApiDocument(apiUrlOrNone()));
     }
     if (path === '/api/access' || path.startsWith('/api/access/')) {
       const answer = await new AccessRoutes(ServiceProvider.getAccessStore())
@@ -214,7 +219,7 @@ const page = async (access: Access): Promise<string> => {
   const { principal, roles } = access;
   const tabs = [
     access.may('people:search') && { id: 'showcase', label: 'Search' },
-    roles.length > 0 && { id: 'api', label: 'API' },
+    access.may('people:search') && { id: 'api', label: 'API' },
     access.may('tokens:own') && { id: 'tokens', label: 'API tokens' },
     access.may('access:admin') && { id: 'admin', label: 'Administration' },
     roles.length > 0 && { id: 'role', label: 'Your role' }
@@ -262,7 +267,7 @@ const page = async (access: Access): Promise<string> => {
   return templates.renderPage(view, pageData);
 };
 
-/** The API's URL for the showcase's request display, or none where it isn't set */
+/** The API's URL for the showcase's request display and the specification, or none where it isn't set */
 const apiUrlOrNone = (): string | undefined => {
   try {
     return ServiceProvider.apiUrl();

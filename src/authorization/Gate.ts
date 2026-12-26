@@ -33,6 +33,8 @@ export const ROUTES: { [path: string]: MethodMap } = {
   '/api/search': { POST: needs('people:search') },
   '/api/orgs': { GET: needs('lists:read') },
   '/api/roles': { GET: needs('lists:read') },
+  // The API's specification, for every role: whoever may search may read how a program does
+  '/api/openapi.json': { GET: needs('people:search') },
   '/api/access': { GET: needs('access:admin') },
   // The user's tokens, or with tokens:all everyone's (decided by the route)
   '/api/tokens': { GET: needs('tokens:own'), POST: needs('tokens:own') },

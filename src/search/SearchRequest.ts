@@ -11,8 +11,10 @@ export const DEFAULT_PAGE_SIZE = 100;
 /** Huron answers a 200-person page in 150-800 ms (Phase 0) */
 export const MAX_PAGE_SIZE = 200;
 
-const MAX_NAME_LENGTH = 100;
-const MAX_EMAIL_LENGTH = 254;
+/** The longest name or unit code taken */
+export const MAX_NAME_LENGTH = 100;
+export const MAX_EMAIL_LENGTH = 254;
+export const MAX_ORG_NAME_LENGTH = 200;
 const BUID = /^U\d{8}$/i;
 
 export type SearchRequest = {
@@ -125,7 +127,7 @@ export const parseSearchRequest = (body: unknown): SearchCriteria => {
   }
 
   const orgId = text(request, 'orgId', MAX_NAME_LENGTH);
-  const orgName = text(request, 'orgName', 200);
+  const orgName = text(request, 'orgName', MAX_ORG_NAME_LENGTH);
   if (orgId && orgName) {
     throw invalid('Give orgId or orgName, not both');
   }

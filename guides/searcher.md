@@ -35,6 +35,8 @@ flowchart TD
 Under **The same search, from a program**, the tab shows the `curl` request for the search you just made. A program
 sends it to the API with a JWT, which it gets by exchanging an API token. Issuing tokens takes the ApiUser role.
 
+The **API** tab is the API's specification: everything a program can ask, and what comes back.
+
 ## What you can do
 
 | You can | Where |
@@ -42,6 +44,7 @@ sends it to the API with a JWT, which it gets by exchanging an API token. Issuin
 | Search by BUID, email, name, unit, person type or Huron role | Search |
 | See one person's details, or a list of several | Search |
 | See the API request for a search | Search |
+| Read or download the API's specification | API |
 
 ## What you can't do, and who can
 

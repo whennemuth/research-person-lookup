@@ -23,8 +23,9 @@ sequenceDiagram
   api-->>app: Results
 ```
 
-The tab shows the API's URL, and an example of the exchange. A program that already uses integration-huron-person
-can make the exchange with its `AuthToken`.
+The tab shows the API's URL, and an example of the exchange. The **API** tab lists every request your program can make,
+with its parameters, answers and errors, and has a file to download for Postman or a client generator. A program that
+already uses integration-huron-person can make the exchange with its `AuthToken`.
 
 ## A token's life
 

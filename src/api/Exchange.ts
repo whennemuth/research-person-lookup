@@ -26,11 +26,14 @@ export type ApiSettings = {
 
 export const DEFAULT_JWT_LIFETIME_MINUTES = 60;
 
+/** Why an exchange is refused (the rate limit aside) */
+export type ExchangeErrorCode = 'INVALID_TOKEN' | 'TOKEN_REVOKED' | 'TOKEN_EXPIRED' | 'WRONG_USER' | 'NO_API_ROLE';
+
 export type ExchangeResult =
   | { status: 200; jwt: string; owner: string; tokenId: string }
-  | { status: 401 | 429; error: string; message: string; retryAfterSeconds?: number; tokenId?: string; owner?: string };
+  | { status: 401 | 429; error: ExchangeErrorCode | 'RATE_LIMITED'; message: string; retryAfterSeconds?: number; tokenId?: string; owner?: string };
 
-const REFUSED = { status: 401 as const, error: 'INVALID_TOKEN', message: 'The API token was refused' };
+const REFUSED = { status: 401, error: 'INVALID_TOKEN', message: 'The API token was refused' } as const;
 
 /** The bearer value of an Authorization header */
 export const bearerOf = (authorization: string | undefined): string | undefined =>

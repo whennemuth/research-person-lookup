@@ -53,9 +53,8 @@ the checks are in [README.md](README.md); read the section you need. Workspace-w
   `td.actions`), and a message row a single `colspan` cell. Up to 64rem the tab column is a menu. Check a page change
   at the mobile size too, and a wide table just above 64rem, where the column leaves it the least room.
 - **The role guides are `guides/*.md`** (the Your role tab), built into `TemplateConstants.ts` with the templates:
-  run `npm run build` after changing one, and update a role's guide with its work. Their conventions are in
-  [guides/CLAUDE.md](guides/CLAUDE.md). The page loads Mermaid from jsDelivr; a Content-Security-Policy added later
-  must allow it.
+  run `npm run build` after changing one. Their conventions are in [guides/CLAUDE.md](guides/CLAUDE.md). The page loads Mermaid and Swagger UI from jsDelivr; a Content-Security-Policy
+  added later must allow both. Swagger UI's files carry integrity hashes in `page.js`: a new version needs new ones.
 - **Every `/api` route needs a mapping in `src/authorization/Gate.ts`**: an unmapped one is refused for everyone.
   `/api/v1/*` is the API handler's and passes no gate: `src/handlers/ApiHandler.ts` maps its own routes to actions.
 - **The API checks a JWT without reading a table**, so a revoked token's JWTs work until they expire (at most
@@ -65,7 +64,9 @@ the checks are in [README.md](README.md); read the section you need. Workspace-w
 - **The audit masks what identifies a person** (`src/audit/Audit.ts`, `MASKED_PARAMETERS`): a new search parameter
   that identifies someone must be added there, and an unknown one is kept by name only. Recording never fails a
   request. Audit tests check that no searched value reaches the trail: keep them.
-- **`docs/API.md` is the client developers' reference**: change it with the API's parameters, answers or errors.
+- **`src/api/OpenApi.ts` is the API's specification** (the page's API tab): change it with the API's routes, parameters,
+  answers or errors. The build and `test/api/OpenApi.test.ts` catch most drift, but not its prose. `docs/API.md` is the
+  client developers' guide: how to get access and how a search works, never the parameters or codes again.
 - **Never keep or log an API token's secret**: only its SHA-256 hash is stored, and the token is answered once.
 - **The context names secrets, never their values**: no key or credential in a template, a Lambda's environment or
   `cdk.out`. The Lambdas read the service's secret and the integration config secret when they start

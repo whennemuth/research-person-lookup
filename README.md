@@ -28,8 +28,8 @@ its tokens, roles, rate limit and audit are what an API gateway would add. What 
 
 **References & Deeper dives**: 
   - How to deploy a landscape: [The CDK app](#the-cdk-app), [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
-  - The API's reference, for client developers: [API tokens and the API](#api-tokens-and-the-api),
-    [docs/API.md](docs/API.md).
+  - The API, for client developers: [API tokens and the API](#api-tokens-and-the-api), the guide
+    [docs/API.md](docs/API.md), and the specification on the page's API tab.
   - The search rules in full: [The search](#the-search) and [Search Rules](docs/API.md#which-system-is-asked).
 
 ## How it works
@@ -85,7 +85,7 @@ The local server needs nothing deployed and no AWS access:
 - **Units and roles**: the in-memory org and role tables are filled on first use by a refresh from the sample lists,
   or with live sources from the landscape's Huron (about 10 seconds, once per server start). `GET /api/orgs` and
   `GET /api/roles` serve them as picklists, with an ETag.
-- **The page** (`templates/`) shows each role its tabs: Search and API (a placeholder for the API's specification) for
+- **The page** (`templates/`) shows each role its tabs: Search and API (the API's specification, below) for
   every role, API tokens for ApiUser and Admin, Administration (who holds which roles, and the audit trail) for Admin,
   and Your role (the role guides, below) for every role; a user without a role gets the no-access page. Its template,
   styles and script are read from `templates/`, and the guides from `guides/`, on each page load, so an edit needs only
@@ -213,7 +213,7 @@ flowchart LR
   idp["BU Shibboleth IdP"]
 
   subgraph handlers["Lambda handlers"]
-    ui["<b>UI handler</b> (UiHandler.ts)<br/>Function URL, reached only through CloudFront<br/>GET /<br/>GET /api/me<br/>POST /api/search<br/>GET /api/orgs, GET /api/roles<br/>GET /api/access<br/>GET, PUT, DELETE /api/access/{person}<br/>GET, POST /api/tokens<br/>DELETE /api/tokens/{tokenId}<br/>GET /api/audit"]
+    ui["<b>UI handler</b> (UiHandler.ts)<br/>Function URL, reached only through CloudFront<br/>GET /<br/>GET /api/me<br/>POST /api/search<br/>GET /api/orgs, GET /api/roles<br/>GET /api/openapi.json<br/>GET /api/access<br/>GET, PUT, DELETE /api/access/{person}<br/>GET, POST /api/tokens<br/>DELETE /api/tokens/{tokenId}<br/>GET /api/audit"]
   end
 
   subgraph systems["Systems of record, read-only"]
@@ -251,7 +251,7 @@ one of the person's roles (`src/authorization/Roles.ts`), and an `/api` route wi
 
 | Role | Can |
 |---|---|
-| `Searcher` | search (`people:search`) and read the picklists (`lists:read`) |
+| `Searcher` | search and read the API's specification (`people:search`), and read the picklists (`lists:read`) |
 | `ApiUser` | also see a person's whole record (`person:full`) and manage their own API tokens (`tokens:own`) |
 | `Admin` | also manage anyone's tokens (`tokens:all`), assign roles (`access:admin`), read the audit trail (`audit:read`) |
 
@@ -261,6 +261,7 @@ one of the person's roles (`src/authorization/Roles.ts`), and an `/api` route wi
 | `GET /api/me` | a sign-in: who is asking, their roles and actions |
 | `POST /api/search` | `people:search` |
 | `GET /api/orgs`, `GET /api/roles` | `lists:read` |
+| `GET /api/openapi.json` | `people:search`: the API's specification, for the API tab |
 | `GET /api/access`, `GET` / `PUT` / `DELETE /api/access/{person}` | `access:admin`: who holds which roles; a change that would leave no Admin is refused `409 LAST_ADMIN` |
 | `GET` / `POST /api/tokens`, `DELETE /api/tokens/{tokenId}` | `tokens:own`: list, issue and revoke API tokens; with `tokens:all`, everyone's |
 | `GET /api/audit?actor=&event=&limit=&cursor=` | `audit:read`: the audit trail, newest first |
@@ -349,7 +350,15 @@ curl -H "Authorization: Bearer <JWT>" -H "Content-Type: application/json" \
 | `RATE_LIMIT_PER_MINUTE` | Requests per token per minute (default 60) |
 | `TOKENS_TABLE`, `RATE_TABLE` | The tokens table (with its `owner-index`) and the rate table (TTL on `expiresAt`), deployed |
 
-The reference for client developers, with the parameters, responses, errors and limits, is [docs/API.md](docs/API.md).
+**The specification** (`src/api/OpenApi.ts`) is an OpenAPI 3.0 document of the routes, parameters, answers and errors.
+The page's API tab shows it to every role with Swagger UI, loaded from jsDelivr when the tab is first shown, and offers
+it for download (`GET /api/openapi.json`). It is read only: with no CORS, a browser page can't call the API. It is
+written in code so that it can't drift far from the API: its limits are the code's constants and its fields and most
+error codes are keyed by the code's types, so a mismatch fails the build, and tests compare its routes with the
+handler's, its search parameters with what the search accepts, and its answers with real ones. To add a route, add it to
+`ROUTES` in `src/handlers/ApiHandler.ts` and to the document's `paths`.
+
+[docs/API.md](docs/API.md) is the guide for client developers: getting access, how a search works and its limits.
 
 ## The audit trail
 
@@ -411,7 +420,7 @@ address in a label into an "Unsupported markdown: link": keep addresses out of d
 |---|---|
 | `bin/`, `context/` | The CDK app; the landscape contexts and their type (`IContext.ts`, over shibboleth-sp-at-edge's) |
 | `lib/` | The stack (`PersonLookupStack.ts`), the sign-in (`SignIn.ts`), the synth-time secret checks, resource names, the stack name and the tagging |
-| `src/api/` | API tokens and their table, the JWTs, the exchange, the rate limit |
+| `src/api/` | API tokens and their table, the JWTs, the exchange, the rate limit, the API's specification (`OpenApi.ts`) |
 | `src/audit/` | The audit trail: its store, the masking, what each request records |
 | `src/authorization/` | The roles and actions, the gate, the access table |
 | `src/handlers/` | The UI, API and refresh Lambda handlers, the administration and token routes, and the responses they share |
@@ -423,5 +432,5 @@ address in a label into an "Unsupported markdown: link": keep addresses out of d
 | `templates/` | The page: its Mustache template, styles and script |
 | `guides/` | The role guides, Markdown with Mermaid diagrams, shown on the page's Your role tab |
 | `scripts/` | The local launcher, its options, the local sign-in, and the template build |
-| `docs/` | The API's reference (`API.md`) and deploying a landscape (`DEPLOYMENT.md`) |
+| `docs/` | The API's guide for client developers (`API.md`) and deploying a landscape (`DEPLOYMENT.md`) |
 | `test/` | Jest tests |
