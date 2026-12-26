@@ -7,34 +7,49 @@
   <style>{{{css}}}</style>
 </head>
 <body>
+  <!-- The tabs' icons, one for each tab's id -->
+  <svg class="sprite" aria-hidden="true">
+    <symbol id="icon-showcase" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></symbol>
+    <symbol id="icon-api" viewBox="0 0 24 24"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5M13.5 5l-3 14"/></symbol>
+    <symbol id="icon-tokens" viewBox="0 0 24 24"><circle cx="8" cy="15.5" r="4.5"/><path d="M11.5 12.5L20 4M16 8l3 3M13.5 10.5l2 2"/></symbol>
+    <symbol id="icon-admin" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.5c2.1.8 3.5 2.8 3.5 5.5"/></symbol>
+    <symbol id="icon-role" viewBox="0 0 24 24"><path d="M12 6.5C10 5 7 4.5 3 4.5v14c4 0 7 .5 9 2 2-1.5 5-2 9-2v-14c-4 0-7 .5-9 2zM12 6.5v14"/></symbol>
+  </svg>
   <header class="bar">
     <h1>Research person lookup</h1>
     <p>
-      Signed in as <strong data-principal="{{principal}}">{{name}}</strong>
-      {{#roles.length}}&middot; {{rolesText}}{{/roles.length}}
-      &middot; landscape <strong>{{landscape}}</strong>
-      &middot; sources: {{#live}}<strong class="live">live</strong>: the {{landscape}} landscape's CDM and Huron{{/live}}{{^live}}<strong>sample</strong>: fictional people, no AWS access{{/live}}
-      &middot; <a href="/logout">Sign out</a>
+      <span class="badge" title="The landscape">{{landscape}}</span>
+      {{#live}}<span class="badge warn"><strong>live</strong> data: the {{landscape}} landscape's CDM and Huron</span>{{/live}}
+      {{^live}}<span class="badge"><strong>sample</strong> data: fictional people, no AWS access</span>{{/live}}
+      <span>Signed in as <strong data-principal="{{principal}}">{{name}}</strong></span>
+      {{#roles.length}}<span title="{{rolesText}}">{{#roles}}<span class="badge">{{.}}</span>{{/roles}}</span>{{/roles.length}}
+      <a href="/logout">Sign out</a>
     </p>
   </header>
 
-  <main>
+  <main{{^noAccess}} class="with-tabs"{{/noAccess}}>
     {{#noAccess}}
-    <section class="notice">
+    <section class="card">
       <h2>You have no access to this service</h2>
       <p>Your sign-in worked, but you hold no role here. Ask {{contact}} to give you one.</p>
     </section>
     {{/noAccess}}
 
     {{^noAccess}}
-    <nav class="tabs" role="tablist">
-      {{#tabs}}<button type="button" role="tab" data-tab="{{id}}">{{label}}</button>{{/tabs}}
-    </nav>
+    <!-- The tabs: a column on the left; on a narrow screen, a menu opened by the button, which names the current tab -->
+    <div class="side">
+      <button type="button" id="menu" aria-expanded="false" aria-controls="tabs"><span aria-hidden="true">&#9776;</span> <span id="menu-current">Menu</span></button>
+      <nav class="tabs" id="tabs" role="tablist" aria-label="Sections">
+        {{#tabs}}<button type="button" role="tab" data-tab="{{id}}" aria-controls="tab-{{id}}"><svg class="icon" aria-hidden="true"><use href="#icon-{{id}}"/></svg>{{label}}</button>{{/tabs}}
+      </nav>
+    </div>
+
+    <div class="content">
 
     {{#showcase}}
     <section class="tab" id="tab-showcase" role="tabpanel">
-      <h2>Search for people</h2>
-      <form id="search" autocomplete="off">
+      <form id="search" class="card" autocomplete="off">
+        <h2>Search for people</h2>
         <div class="fields">
           <label>BUID <input name="sourceIdentifier" placeholder="U12345678" maxlength="9">
             <span class="hint">Asks the BU source first, then Huron</span></label>
@@ -55,33 +70,32 @@
         </div>
         <label class="inline"><input type="checkbox" name="includeSubUnits"> Also units below the unit (as primary unit only)</label>
         <label class="inline"><input type="checkbox" name="includeInactive"> Include people Huron marks inactive</label>
-        <p>
-          <button type="submit">Search</button>
+        <div class="buttons">
+          <button type="submit" class="primary">Search</button>
           <button type="button" id="search-clear">Clear</button>
           <button type="button" id="search-stop" hidden>Stop</button>
-        </p>
+        </div>
         <datalist id="org-ids"></datalist>
         <datalist id="org-names"></datalist>
+        <details class="limits">
+          <summary>What the search can and can't do</summary>
+          <ul>
+            <li><strong>Only a BUID search reaches the BU source.</strong> It looks people up by BUID only, so every other
+              search asks Huron and finds only people who are in Huron.</li>
+            <li><strong>Names and emails must be whole</strong> (case doesn't matter): Huron has no "starts with" or
+              "contains".</li>
+            <li><strong>Narrowing the list only filters what the search brought back.</strong> It can't find anyone the
+              search didn't. A search brings back at most <span class="ceiling"></span> people: past that, narrow it.</li>
+            <li><strong>Person type "employee" misses people with no title</strong> in Huron (a few dozen).</li>
+            <li>Person type alone, or nothing at all, is refused: it would match most of BU.</li>
+          </ul>
+        </details>
       </form>
-
-      <details class="limits">
-        <summary>What the search can and can't do</summary>
-        <ul>
-          <li><strong>Only a BUID search reaches the BU source.</strong> It looks people up by BUID only, so every other
-            search asks Huron and finds only people who are in Huron.</li>
-          <li><strong>Names and emails must be whole</strong> (case doesn't matter): Huron has no "starts with" or
-            "contains".</li>
-          <li><strong>Narrowing the list only filters what the search brought back.</strong> It can't find anyone the
-            search didn't. A search brings back at most <span class="ceiling"></span> people: past that, narrow it.</li>
-          <li><strong>Person type "employee" misses people with no title</strong> in Huron (a few dozen).</li>
-          <li>Person type alone, or nothing at all, is refused: it would match most of BU.</li>
-        </ul>
-      </details>
 
       <p id="search-status" role="status"></p>
       <progress id="search-progress" hidden></progress>
 
-      <section id="person" hidden>
+      <section id="person" class="card" hidden>
         <h2>The person</h2>
         <table class="display"><tbody id="person-fields"></tbody></table>
         <p>
@@ -90,9 +104,9 @@
         <pre id="full-record" hidden></pre>
       </section>
 
-      <section id="people" hidden>
+      <section id="people" class="card" hidden>
         <h2>People found</h2>
-        <label>Narrow the list <input id="narrow" placeholder="part of a name, email, BUID, title or unit" autocomplete="off"></label>
+        <label class="narrow">Narrow the list <input id="narrow" placeholder="part of a name, email, BUID, title or unit" autocomplete="off"></label>
         <p class="hint" id="people-count"></p>
         <table class="assignments">
           <thead><tr><th>Name</th><th>BUID</th><th>Email</th><th>Title</th><th>Type</th><th>Unit</th><th></th></tr></thead>
@@ -100,62 +114,86 @@
         </table>
       </section>
 
+      <section class="card">
       <h2>The same search, from a program</h2>
       <p class="hint">The API takes the same parameters, with a JWT from the token exchange{{^tokens}} (an Admin can
         give you a role that issues API tokens){{/tokens}}. A list comes a page at a time: send each response's
         <code>cursor</code> with the same parameters for the next.</p>
       <pre id="api-request"></pre>
+      </section>
     </section>
     {{/showcase}}
 
+    <section class="tab" id="tab-api" role="tabpanel">
+      <div class="card">
+        <h2>API</h2>
+        <p class="hint">The API's specification will be here.</p>
+      </div>
+    </section>
+
     {{#tokens}}
     <section class="tab" id="tab-tokens" role="tabpanel">
+      <section class="card">
       <h2>API tokens</h2>
       <p>A program calls the API with a JWT, which it gets by exchanging an API token. Each JWT works for an hour at
         most. The API is at <code id="api-url"></code>. To exchange a token, use integration-huron-person's
         <code>AuthToken</code>, with the API's URL as <code>baseUrl</code> and <code>/api/v1/token/</code> as
         <code>loginSvcPath</code>, or:</p>
       <pre id="api-example"></pre>
+      </section>
 
+      <section class="card">
       <h2>Issue a token</h2>
       <form id="issue">
-        <label>Label <input name="label" maxlength="100" autocomplete="off" placeholder="what it's for" required></label>
-        <label>Expires <input name="expiresAt" type="date"> <span class="hint">(leave empty for a token that never expires)</span></label>
-        <button type="submit">Issue</button>
+        <div class="fields">
+          <label>Label <input name="label" maxlength="100" autocomplete="off" placeholder="what it's for" required></label>
+          <label>Expires <input name="expiresAt" type="date"> <span class="hint">Leave empty for a token that never expires</span></label>
+        </div>
+        <button type="submit" class="primary">Issue</button>
       </form>
-      <div id="issued" hidden>
+      <div id="issued" class="note good" hidden>
         <p><strong>Copy this token now. It won't be shown again.</strong></p>
         <p><code id="issued-token"></code> <button type="button" id="copy-token">Copy</button></p>
       </div>
       <p id="token-result" role="status"></p>
+      </section>
 
+      <section class="card">
       <h2 id="tokens-heading">Your tokens</h2>
       <table class="assignments" id="token-table">
         <thead><tr><th class="owner-column">Owner</th><th>Label</th><th>Created</th><th>Expires</th><th>Last used</th><th>Status</th><th></th></tr></thead>
-        <tbody id="tokens"><tr><td colspan="7">Loading&hellip;</td></tr></tbody>
+        <tbody id="tokens"><tr><td colspan="7" class="empty">Loading&hellip;</td></tr></tbody>
       </table>
+      </section>
     </section>
     {{/tokens}}
 
     {{#admin}}
     <section class="tab" id="tab-admin" role="tabpanel">
+      <section class="card">
       <h2>Who holds which roles</h2>
       <table class="assignments">
         <thead><tr><th>Person</th><th>Roles</th><th>Last changed by</th><th>When</th><th></th></tr></thead>
-        <tbody id="assignments"><tr><td colspan="5">Loading&hellip;</td></tr></tbody>
+        <tbody id="assignments"><tr><td colspan="5" class="empty">Loading&hellip;</td></tr></tbody>
       </table>
+      </section>
 
+      <section class="card">
       <h2>Give a person roles</h2>
       <form id="assign">
-        <label>Person <input name="principal" autocomplete="off" placeholder="buPrincipal or id@bu.edu" required></label>
+        <div class="fields">
+          <label>Person <input name="principal" autocomplete="off" placeholder="buPrincipal or id@bu.edu" required></label>
+        </div>
         <fieldset id="role-choices"><legend>Roles</legend></fieldset>
         <p class="hint">Saving replaces the person's roles; none removes them. A role includes the ones below it: choosing
           it checks and locks them.</p>
-        <button type="submit">Save</button>
+        <button type="submit" class="primary">Save</button>
       </form>
       <p id="assign-result" role="status"></p>
+      </section>
 
       {{#audit}}
+      <section class="card">
       <h2>Audit trail</h2>
       <p class="hint">Searches, token exchanges, issues and revocations, and role changes, kept 90 days. A BUID, email or
         name searched for is masked: the same value masks the same, so repeats show, but it can't be read back.</p>
@@ -166,9 +204,10 @@
       </form>
       <table class="assignments">
         <thead><tr><th>When</th><th>Who</th><th>What</th><th>Details</th><th>Results</th><th>Outcome</th></tr></thead>
-        <tbody id="audit-rows"><tr><td colspan="6">Loading&hellip;</td></tr></tbody>
+        <tbody id="audit-rows"><tr><td colspan="6" class="empty">Loading&hellip;</td></tr></tbody>
       </table>
       <p><button type="button" id="audit-more" hidden>Older</button></p>
+      </section>
       {{/audit}}
     </section>
     {{/admin}}
@@ -176,6 +215,7 @@
     {{#guides.length}}
     <!-- Your role: the guide of each role the person's roles cover, then the overview (src/templates/Guides.ts) -->
     <section class="tab" id="tab-role" role="tabpanel">
+      <div class="card">
       <h2>Your role</h2>
       <p class="hint">What each of your roles lets you do, and how the service works.</p>
       <nav class="guide-tabs" role="tablist" aria-label="Guides">
@@ -186,8 +226,10 @@
         {{{html}}}
       </article>
       {{/guides}}
+      </div>
     </section>
     {{/guides.length}}
+    </div>
     {{/noAccess}}
 
     {{#switcher.length}}

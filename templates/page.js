@@ -16,10 +16,43 @@
     return node;
   }
 
-  /* A message in a status line, red for an error */
-  function say(target, message, isError) {
+  /* A message in a status line, as a notice: plain, or 'good', 'warn' or 'bad' (a refusal or failure) */
+  function say(target, message, kind) {
     target.textContent = message;
-    target.className = isError ? 'error' : '';
+    target.className = message ? 'note' + (kind ? ' ' + kind : '') : '';
+  }
+
+  /* A badge: a short state or kind, plain, or 'good', 'warn' or 'bad' */
+  function badge(text, kind) {
+    return el('span', text, { class: 'badge' + (kind ? ' ' + kind : '') });
+  }
+
+  /* A cell holding a node, or nothing (an empty cell is left out on a phone) */
+  function cellOf(node) {
+    var cell = el('td');
+    if (node) {
+      cell.appendChild(node);
+    }
+    return cell;
+  }
+
+  /* An email's cell: it may wrap after the @, so a long one doesn't push the table past its panel */
+  function emailCell(email) {
+    var cell = el('td');
+    String(email || '').split(/(?<=@)/).forEach(function (part, i) {
+      if (i) {
+        cell.appendChild(el('wbr'));
+      }
+      cell.appendChild(document.createTextNode(part));
+    });
+    return cell;
+  }
+
+  /* Mark a form's submit button busy while its request runs, so it isn't sent twice */
+  function busy(form, isBusy) {
+    var button = form.querySelector('button[type="submit"]');
+    button.disabled = isBusy;
+    button.setAttribute('aria-busy', isBusy ? 'true' : 'false');
   }
 
   /* A call to the page's own /api routes: the JSON answer, or an Error with the refusal's message */
@@ -45,12 +78,12 @@
   function message(tbody, columns, text, isError) {
     tbody.replaceChildren();
     var row = el('tr');
-    row.appendChild(el('td', text, isError ? { colspan: String(columns), class: 'error' } : { colspan: String(columns) }));
+    row.appendChild(el('td', text, { colspan: String(columns), class: isError ? 'empty error' : 'empty' }));
     tbody.appendChild(row);
   }
 
   /*
-   * On a phone each table row is a card (page.css), so every cell takes its column's heading as a label: now for the
+   * On a phone each table row is a block (page.css), so every cell takes its column's heading as a label: now for the
    * rows there are, and again whenever a table's rows change. A message row (one cell across) and a cell under an
    * empty heading (its buttons) take none.
    */
@@ -81,10 +114,20 @@
   if (data.guides) {
     onShow.role = guidesTab();
   }
+  /* On a narrow screen the tabs are a menu (templates/page.css): open or close it */
+  var side = document.querySelector('.side');
+  var menu = document.getElementById('menu');
+  function openMenu(open) {
+    side.classList.toggle('open', open);
+    menu.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
   function showTab(id) {
     buttons.forEach(function (button) {
       var selected = button.getAttribute('data-tab') === id;
       button.setAttribute('aria-selected', selected ? 'true' : 'false');
+      if (selected) {
+        document.getElementById('menu-current').textContent = button.textContent.trim();
+      }
       var panel = document.getElementById('tab-' + button.getAttribute('data-tab'));
       if (panel) {
         panel.hidden = !selected;
@@ -100,7 +143,24 @@
         var id = button.getAttribute('data-tab');
         history.replaceState(null, '', '#' + id);
         showTab(id);
+        if (side.classList.contains('open')) {
+          openMenu(false);
+          menu.focus();
+          window.scrollTo(0, 0);
+        }
       });
+    });
+    menu.addEventListener('click', function () { openMenu(!side.classList.contains('open')); });
+    document.addEventListener('click', function (event) {
+      if (!side.contains(event.target)) {
+        openMenu(false);
+      }
+    });
+    document.addEventListener('keydown', function (event) {
+      if (event.key === 'Escape' && side.classList.contains('open')) {
+        openMenu(false);
+        menu.focus();
+      }
     });
     var wanted = location.hash.replace('#', '');
     var known = buttons.some(function (button) { return button.getAttribute('data-tab') === wanted; });
@@ -246,7 +306,7 @@
         rolesSelect.appendChild(el('option', role.name, { value: role.name, title: role.description || role.name }));
       });
     }, function (error) {
-      say(status, 'Could not read the units and roles: ' + error.message, true);
+      say(status, 'Could not read the units and roles: ' + error.message, 'bad');
     });
 
     /* The form's parameters, as the search and the API take them */
@@ -344,11 +404,16 @@
       rows.replaceChildren();
       matching.slice(0, SHOWN).forEach(function (person) {
         var tr = el('tr', null, person.active === false ? { class: 'inactive' } : {});
-        tr.appendChild(el('td', nameOf(person) + (person.active === false ? ' (inactive)' : '')));
+        var name = el('td', nameOf(person), { class: 'name' });
+        if (person.active === false) {
+          name.appendChild(document.createTextNode(' '));
+          name.appendChild(badge('inactive'));
+        }
+        tr.appendChild(name);
         tr.appendChild(el('td', person.sourceIdentifier));
-        tr.appendChild(el('td', person.email));
+        tr.appendChild(emailCell(person.email));
         tr.appendChild(el('td', person.title));
-        tr.appendChild(el('td', person.personType));
+        tr.appendChild(cellOf(person.personType && badge(person.personType)));
         tr.appendChild(el('td', unitOf(person.organization)));
         var actions = el('td', null, { class: 'actions' });
         if (person.sourceIdentifier) {
@@ -375,7 +440,7 @@
           personSection.scrollIntoView({ behavior: 'smooth' });
         }
       } catch (error) {
-        say(status, error.message, true);
+        say(status, error.message, 'bad');
       }
     }
 
@@ -385,6 +450,7 @@
       stopped = false;
       clearResults();
       say(status, 'Searching…');
+      busy(form, true);
       try {
         var body = Object.assign({}, given, given.sourceIdentifier ? {} : { pageSize: data.limits.pageSize });
         var answer = await call('POST', '/api/search', body);
@@ -419,7 +485,7 @@
         progress.hidden = true;
         stop.hidden = true;
         if (answer.truncated) {
-          say(status, 'Too many matches: the first ' + found.length + ' are listed. Narrow the search to see the rest.', true);
+          say(status, 'Too many matches: the first ' + found.length + ' are listed. Narrow the search to see the rest.', 'warn');
         } else if (stopped && answer.cursor) {
           say(status, 'Stopped after ' + found.length + '.');
         } else {
@@ -430,8 +496,12 @@
         if (mine === run) {
           progress.hidden = true;
           stop.hidden = true;
-          say(status, error.message, true);
+          say(status, error.message, 'bad');
           showPeople();
+        }
+      } finally {
+        if (mine === run) {
+          busy(form, false);
         }
       }
     }
@@ -442,7 +512,7 @@
       event.preventDefault();
       var given = parameters();
       if (given.roles && given.roles.length > data.limits.maxRoles) {
-        say(status, 'Choose at most ' + data.limits.maxRoles + ' roles.', true);
+        say(status, 'Choose at most ' + data.limits.maxRoles + ' roles.', 'bad');
         return;
       }
       search(given);
@@ -452,6 +522,7 @@
     });
     document.getElementById('search-clear').addEventListener('click', function () {
       run++;
+      busy(form, false);
       form.reset();
       clearResults();
       stop.hidden = true;
@@ -494,7 +565,11 @@
         }
         tr.appendChild(el('td', details.join('; '), { class: 'masked' }));
         tr.appendChild(el('td', item.results === undefined ? '' : item.results + (item.total !== undefined ? ' of ' + item.total : '')));
-        tr.appendChild(el('td', item.outcome.toLowerCase() + (item.detail ? ': ' + item.detail : ''), item.outcome === 'SUCCEEDED' ? {} : { class: 'error' }));
+        var outcome = cellOf(badge(item.outcome.toLowerCase(), item.outcome === 'SUCCEEDED' ? 'good' : 'bad'));
+        if (item.detail) {
+          outcome.appendChild(document.createTextNode(' ' + item.detail));
+        }
+        tr.appendChild(outcome);
         tbody.appendChild(tr);
       });
     }
@@ -543,9 +618,9 @@
 
     document.getElementById('copy-token').addEventListener('click', function () {
       navigator.clipboard.writeText(issuedToken.textContent).then(function () {
-        say(result, 'Copied.');
+        say(result, 'Copied.', 'good');
       }, function () {
-        say(result, 'The browser refused to copy it: select it and copy it by hand.', true);
+        say(result, 'The browser refused to copy it: select it and copy it by hand.', 'bad');
       });
     });
 
@@ -555,11 +630,21 @@
       }
       try {
         await call('DELETE', '/api/tokens/' + token.tokenId);
-        say(result, 'Revoked "' + token.label + '".');
+        say(result, 'Revoked "' + token.label + '".', 'good');
         await load();
       } catch (error) {
-        say(result, error.message, true);
+        say(result, error.message, 'bad');
       }
+    }
+
+    /* A token's status as a badge; an active one within two weeks of expiring says so */
+    function statusOf(token) {
+      var soon = token.status === 'active' && token.expiresAt && new Date(token.expiresAt) - Date.now() < 14 * 24 * 60 * 60 * 1000;
+      var cell = cellOf(badge(soon ? 'expires soon' : token.status, soon ? 'warn' : token.status === 'active' ? 'good' : token.status === 'revoked' ? 'bad' : ''));
+      if (token.revokedBy) {
+        cell.appendChild(document.createTextNode(' by ' + token.revokedBy));
+      }
+      return cell;
     }
 
     function render(listing) {
@@ -581,14 +666,14 @@
       listing.tokens.forEach(function (token) {
         var row = el('tr');
         row.appendChild(el('td', token.owner, { class: 'owner-column' }));
-        row.appendChild(el('td', token.label));
+        row.appendChild(el('td', token.label, { class: 'name' }));
         row.appendChild(el('td', when(token.createdAt)));
         row.appendChild(el('td', token.expiresAt ? when(token.expiresAt) : 'never'));
         row.appendChild(el('td', token.lastUsedAt ? when(token.lastUsedAt) : 'never'));
-        row.appendChild(el('td', token.status + (token.revokedBy ? ' by ' + token.revokedBy : '')));
+        row.appendChild(statusOf(token));
         var actions = el('td', null, { class: 'actions' });
         if (token.status !== 'revoked') {
-          var button = el('button', 'Revoke', { type: 'button' });
+          var button = el('button', 'Revoke', { type: 'button', class: 'danger' });
           button.addEventListener('click', function () { revoke(token); });
           actions.appendChild(button);
         }
@@ -607,6 +692,7 @@
 
     form.addEventListener('submit', async function (event) {
       event.preventDefault();
+      busy(form, true);
       try {
         var answer = await call('POST', '/api/tokens', {
           label: form.elements.label.value,
@@ -614,11 +700,13 @@
         });
         issuedToken.textContent = answer.token;
         issued.hidden = false;
-        say(result, 'Issued "' + answer.issued.label + '".');
+        say(result, 'Issued "' + answer.issued.label + '".', 'good');
         form.reset();
         await load();
       } catch (error) {
-        say(result, error.message, true);
+        say(result, error.message, 'bad');
+      } finally {
+        busy(form, false);
       }
     });
 
@@ -724,10 +812,10 @@
       }
       try {
         await call('DELETE', '/api/access/' + encodeURIComponent(assignment.principal));
-        say(result, 'Removed ' + assignment.principal + '\'s roles.');
+        say(result, 'Removed ' + assignment.principal + '\'s roles.', 'good');
         await load();
       } catch (error) {
-        say(result, error.message, true);
+        say(result, error.message, 'bad');
       }
     }
 
@@ -739,8 +827,9 @@
       tbody.replaceChildren();
       assignments.forEach(function (assignment) {
         var row = el('tr');
-        row.appendChild(el('td', assignment.principal));
-        var held = el('td', assignment.roles.join(', '));
+        row.appendChild(el('td', assignment.principal, { class: 'name' }));
+        var held = el('td');
+        assignment.roles.forEach(function (role) { held.appendChild(badge(role)); });
         var includes = Object.keys(includedIn(kept(assignment.roles)));
         if (includes.length) {
           held.appendChild(el('span', ' (includes ' + includes.join(', ') + ')', { class: 'included-note' }));
@@ -751,7 +840,7 @@
         var actions = el('td', null, { class: 'actions' });
         var editButton = el('button', 'Edit', { type: 'button' });
         editButton.addEventListener('click', function () { edit(assignment); });
-        var removeButton = el('button', 'Remove', { type: 'button' });
+        var removeButton = el('button', 'Remove', { type: 'button', class: 'danger' });
         removeButton.addEventListener('click', function () { remove(assignment); });
         actions.appendChild(editButton);
         actions.appendChild(document.createTextNode(' '));
@@ -774,16 +863,19 @@
       var principal = form.elements.principal.value.trim();
       // Only the roles chosen, not the ones they include: the server would drop those anyway
       var roles = kept(chosen);
+      busy(form, true);
       try {
         var saved = await call('PUT', '/api/access/' + encodeURIComponent(principal), { roles: roles });
         var dropped = saved.pruned.map(function (p) { return p.role + ' (' + p.coveredBy + ' covers it)'; });
         say(result, saved.roles.length
           ? saved.principal + ' now holds ' + saved.roles.join(', ') + '.' + (dropped.length ? ' Dropped: ' + dropped.join(', ') + '.' : '')
-          : saved.principal + ' now holds no role.');
+          : saved.principal + ' now holds no role.', 'good');
         form.reset();
         await load();
       } catch (error) {
-        say(result, error.message, true);
+        say(result, error.message, 'bad');
+      } finally {
+        busy(form, false);
       }
     });
 

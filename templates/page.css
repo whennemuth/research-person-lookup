@@ -1,85 +1,185 @@
-/* The page's styles: inlined into the page by the template service */
-body { font-family: system-ui, sans-serif; margin: 0; line-height: 1.5; color: #222; }
-header.bar { background: #f3f3f3; border-bottom: 1px solid #ddd; padding: .5rem 1.5rem; }
-header.bar h1 { font-size: 1.25rem; margin: 0; }
-header.bar p { margin: .25rem 0 0; font-size: .9rem; }
-.live { color: #a33; }
-main { max-width: 60rem; margin: 1rem auto; padding: 0 1.5rem; }
-h2 { font-size: 1.1rem; margin-top: 1.5rem; }
-.notice { border: 1px solid #e0c36c; background: #fff8e1; border-radius: 6px; padding: 0 1rem; }
-.tabs { display: flex; gap: .25rem; border-bottom: 1px solid #ccc; }
-.tabs button { border: 1px solid #ccc; border-bottom: none; background: #f7f7f7; padding: .4rem 1rem; cursor: pointer; border-radius: 6px 6px 0 0; font: inherit; }
-.tabs button[aria-selected="true"] { background: #fff; font-weight: 600; position: relative; top: 1px; }
-.tab[hidden] { display: none; }
-table.assignments { border-collapse: collapse; width: 100%; font-size: .9rem; }
-table.assignments th, table.assignments td { text-align: left; padding: .3rem .5rem; border-bottom: 1px solid #eee; }
-table.assignments td.actions { white-space: nowrap; text-align: right; }
-form#assign label, form#issue label { display: block; margin-bottom: .5rem; }
-form#issue input[name="label"] { width: 18rem; }
-pre { background: #f6f6f6; border-radius: 6px; padding: .5rem .75rem; overflow-x: auto; font-size: .85rem; }
-#issued { border: 1px solid #9c6; background: #f4fbef; border-radius: 6px; padding: 0 1rem; }
-#issued code { word-break: break-all; }
-table#token-table:not(.all-tokens) .owner-column { display: none; }
-form#assign input[name="principal"] { width: 18rem; }
-fieldset { border: 1px solid #ddd; border-radius: 6px; }
-fieldset label { display: block; }
-/* A role a chosen role includes: checked, disabled and faded, "included in Admin" */
-fieldset label.included { opacity: .5; cursor: default; }
-.included-in, .included-note { color: #666; font-size: .85rem; }
-.hint { color: #666; font-size: .85rem; }
-.error { color: #a33; }
-.local { margin-top: 2rem; border-top: 1px dashed #ccc; font-size: .9rem; }
-button { font: inherit; }
-form#search .fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: .5rem 1rem; }
-form#search .fields label { display: flex; flex-direction: column; font-size: .9rem; }
-form#search .fields input, form#search .fields select { font: inherit; padding: .2rem .3rem; }
-label.inline { display: block; font-size: .9rem; }
-details.limits { font-size: .9rem; margin: .5rem 0; }
-table.display { border-collapse: collapse; font-size: .9rem; }
-table.display th { text-align: left; font-weight: 600; padding: .2rem 1rem .2rem 0; vertical-align: top; color: #555; }
-table.display td { padding: .2rem 0; }
-#narrow { width: 22rem; font: inherit; }
-progress { width: 20rem; }
-.inline-form { display: flex; gap: 1rem; align-items: end; flex-wrap: wrap; font-size: .9rem; }
-td.masked { font-family: monospace; font-size: .8rem; }
-.inactive { color: #888; }
-/* Your role: the guides, with tabs of their own, and their Mermaid diagrams (drawn by page.js) */
-.guide-tabs { display: flex; flex-wrap: wrap; gap: 1.25rem; border-bottom: 1px solid #ddd; margin: .75rem 0 1rem; }
-.guide-tabs button { border: none; border-bottom: 2px solid transparent; background: none; padding: .3rem 0; cursor: pointer; color: #555; }
-.guide-tabs button[aria-selected="true"] { color: #222; font-weight: 600; border-bottom-color: #2c5a8c; }
-.guide[hidden] { display: none; }
-.guide h2 { font-size: 1.05rem; }
-.guide pre.mermaid { background: none; padding: 0; text-align: center; }
-.guide pre.mermaid-unavailable { background: #f6f6f6; text-align: left; padding: .5rem .75rem; }
-.guide pre.mermaid-unavailable::before { content: "This diagram could not be drawn. Its source:"; display: block; color: #a33; margin-bottom: .5rem; }
-.guide-table { overflow-x: auto; margin: .5rem 0 1rem; }
 /*
- * Phones: one column, fields as wide as the screen and at 16px (so iOS doesn't zoom into one), the tab row scrolling
- * sideways, and each table row a card whose cells take their column's heading as a label (data-label, set by page.js).
+ * The page's styles: inlined into the page by the template service.
+ * BU's palette is its red and its black (bu.edu/brand); the grays are warm, to go with the black. Red marks the main
+ * action, the current tab and links; the guides' diagrams keep colors of their own (README, Role guides).
+ */
+:root {
+  --red: #cc0000; --red-dark: #a30000; --ink: #2d2926; --muted: #5c5652;
+  --page: #f7f6f5; --panel: #fff; --line: #dedbd8; --line-soft: #eeebe9; --field-line: #8f8984;
+  --good: #1a6b32; --good-tint: #e6f4ea; --warn: #7a4f00; --warn-tint: #fff3d6; --bad: #a30f0f; --bad-tint: #fcebea;
+  --radius: 6px;
+}
+body { font-family: system-ui, sans-serif; font-size: .9375rem; margin: 0; line-height: 1.5; color: var(--ink); background: var(--page); }
+a { color: var(--red); }
+a:hover { color: var(--red-dark); }
+h2 { font-size: 1.1rem; font-weight: 600; margin: 0 0 .75rem; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.icon { width: 1.15em; height: 1.15em; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.sprite { display: none; }
+
+/* The header: the service's name, then where its data comes from and who is signed in */
+header.bar { background: var(--panel); border-top: 4px solid var(--red); border-bottom: 1px solid var(--line); padding: .75rem 1.5rem; display: flex; flex-wrap: wrap; align-items: center; gap: .4rem 1.5rem; }
+header.bar h1 { font-size: 1.25rem; font-weight: 600; margin: 0; flex: 1 1 auto; }
+header.bar p { margin: 0; font-size: .875rem; display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .75rem; }
+
+/* Badges: a short state or kind, always in words as well as color */
+.badge { display: inline-block; font-size: .8rem; line-height: 1.4; padding: .1rem .55rem; border-radius: 999px; background: var(--line-soft); color: #4a4541; white-space: nowrap; }
+.badge + .badge { margin-left: .25rem; }
+.badge.good { background: var(--good-tint); color: var(--good); }
+.badge.warn { background: var(--warn-tint); color: var(--warn); }
+.badge.bad { background: var(--bad-tint); color: var(--bad); }
+
+/* The tabs are a column on the left that stays in view as the page scrolls (a menu on a narrow screen, below) */
+main { max-width: 60rem; margin: 1.25rem auto; padding: 0 1.5rem; }
+main.with-tabs { max-width: 75rem; margin-left: 0; display: grid; grid-template-columns: 11rem minmax(0, 1fr); gap: 0 1.5rem; }
+.with-tabs .local { grid-column: 1 / -1; }
+.side { position: sticky; top: 1.25rem; align-self: start; }
+.tabs { display: flex; flex-direction: column; gap: .15rem; }
+.tabs button { display: flex; align-items: center; gap: .6rem; min-height: 0; border: none; border-left: 3px solid transparent; border-radius: 0; background: none; padding: .5rem .75rem; font-weight: 400; color: var(--muted); text-align: left; }
+.tabs button:hover { background: var(--line-soft); color: var(--ink); }
+.tabs button[aria-selected="true"] { background: var(--panel); border-left-color: var(--red); color: var(--ink); font-weight: 600; }
+.tabs button[aria-selected="true"] .icon { color: var(--red); }
+.tab[hidden] { display: none; }
+
+/* A panel for each form, table and explanation; a table too wide for its panel scrolls inside it */
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 1.1rem 1.25rem; margin: 0 0 1.25rem; overflow-x: auto; }
+.card > :last-child, .card > form > :last-child { margin-bottom: 0; }
+.card p { margin: .5rem 0 .75rem; }
+
+/* Buttons: outlined; .primary is a form's main action, .danger ends or removes something; small in a table's row */
+button { font: inherit; font-size: .9rem; font-weight: 600; min-height: 2.25rem; padding: .3rem 1rem; color: var(--ink); background: var(--panel); border: 1px solid var(--field-line); border-radius: var(--radius); cursor: pointer; }
+button:hover { background: var(--line-soft); }
+button:disabled { opacity: .6; cursor: default; }
+button.primary { color: #fff; background: var(--red); border-color: var(--red); }
+button.primary:hover { background: var(--red-dark); border-color: var(--red-dark); }
+button.danger { color: var(--bad); border-color: #d9a5a3; }
+button.danger:hover { background: var(--bad-tint); }
+button[aria-busy="true"] { cursor: progress; }
+td.actions button { min-height: 1.75rem; padding: .1rem .65rem; font-size: .8rem; }
+.buttons { display: flex; flex-wrap: wrap; gap: .5rem; }
+
+/* Fields: a label over a control, all of one height */
+input, select { font: inherit; color: var(--ink); accent-color: var(--red); }
+input:not([type="checkbox"]), select { box-sizing: border-box; height: 2.25rem; padding: 0 .65rem; background: var(--panel); border: 1px solid var(--field-line); border-radius: var(--radius); }
+input:not([type="checkbox"]):hover, select:hover { border-color: var(--ink); }
+input:not([type="checkbox"]):focus, select:focus { outline: 2px solid var(--ink); outline-offset: 0; border-color: var(--ink); }
+input::placeholder { color: #77706b; opacity: 1; }
+select:not([multiple]) { appearance: none; padding-right: 2rem; background: var(--panel) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235c5652' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right .6rem center / 1.1rem; }
+select[multiple] { height: auto; padding: .25rem; }
+select[multiple] option { padding: .15rem .4rem; border-radius: 4px; }
+.fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: .85rem 1rem; margin-bottom: .85rem; }
+.fields label { display: flex; flex-direction: column; gap: .25rem; font-size: .875rem; font-weight: 600; }
+.fields .hint { font-weight: 400; }
+.fields input, .fields select { width: 100%; font-weight: 400; }
+label.inline { display: block; font-size: .9rem; margin-bottom: .25rem; }
+input[type="checkbox"] { width: 1rem; height: 1rem; margin: 0 .35rem 0 0; vertical-align: -.15rem; }
+form#search .buttons { margin-top: 1rem; }
+fieldset { border: 1px solid var(--line); border-radius: var(--radius); padding: .5rem .85rem .75rem; margin: 0 0 .75rem; }
+fieldset legend { font-size: .875rem; font-weight: 600; padding: 0 .35rem; }
+fieldset label { display: block; margin-top: .3rem; }
+/* A role a chosen role includes: checked, disabled and faded, "included in Admin" */
+fieldset label.included { opacity: .6; cursor: default; }
+.included-in, .included-note { color: var(--muted); font-size: .85rem; }
+.hint { color: var(--muted); font-size: .85rem; }
+.error { color: var(--bad); }
+.narrow { display: flex; flex-direction: column; gap: .25rem; max-width: 24rem; font-size: .875rem; font-weight: 600; }
+.narrow input { font-weight: 400; }
+.inline-form { display: flex; gap: .75rem 1rem; align-items: end; flex-wrap: wrap; margin-bottom: 1rem; }
+.inline-form label { display: flex; flex-direction: column; gap: .25rem; font-size: .875rem; font-weight: 600; }
+.inline-form input, .inline-form select { font-weight: 400; min-width: 13rem; }
+
+/* Notices: what a form or a search answered (say() in page.js). Empty, a status line takes no room */
+[role="status"] { margin: 0; }
+.card p.note, p.note, .note { margin: .85rem 0; padding: .6rem .85rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
+.card .note { background: var(--page); }
+.note.good, .card .note.good { background: var(--good-tint); border-color: #b5dcc0; color: var(--good); }
+.note.warn, .card .note.warn { background: var(--warn-tint); border-color: #ecd08c; color: var(--warn); }
+.note.bad, .card .note.bad { background: var(--bad-tint); border-color: #ecc0bd; color: var(--bad); }
+#search-status.note { margin: 0 0 1.25rem; }
+progress { display: block; width: 100%; height: .5rem; margin: 0 0 1.25rem; accent-color: var(--red); }
+progress[hidden] { display: none; }
+
+/* Tables */
+table.assignments { border-collapse: collapse; width: 100%; font-size: .875rem; }
+table.assignments th { font-size: .8rem; font-weight: 600; color: var(--muted); border-bottom: 1px solid var(--line); white-space: nowrap; }
+table.assignments th, table.assignments td { text-align: left; padding: .5rem; }
+table.assignments td { border-bottom: 1px solid var(--line-soft); }
+table.assignments tbody tr:last-child td { border-bottom: none; }
+table.assignments tbody tr:hover td { background: #faf9f8; }
+table.assignments td.actions { white-space: nowrap; text-align: right; }
+table.assignments td.name { font-weight: 600; }
+table.assignments td.empty { text-align: center; color: var(--muted); padding: 1.25rem .5rem; }
+table.assignments td.empty.error { color: var(--bad); }
+table#token-table:not(.all-tokens) .owner-column { display: none; }
+table.display { border-collapse: collapse; margin-bottom: .75rem; }
+table.display th { text-align: left; font-weight: 400; padding: .25rem 1.5rem .25rem 0; vertical-align: top; color: var(--muted); white-space: nowrap; }
+table.display td { padding: .25rem 0; }
+td.masked { font-family: ui-monospace, Consolas, monospace; font-size: .8rem; overflow-wrap: anywhere; }
+.inactive { color: var(--muted); }
+
+pre { background: var(--page); border: 1px solid var(--line); border-radius: var(--radius); padding: .65rem .85rem; margin: .75rem 0; overflow-x: auto; font-size: .825rem; }
+code { font-size: .875em; }
+p code, li code { background: var(--line-soft); border-radius: 4px; padding: .1rem .3rem; overflow-wrap: anywhere; }
+#issued-token { background: var(--panel); color: var(--ink); }
+details.limits { margin-top: 1rem; font-size: .9rem; }
+details.limits summary { cursor: pointer; color: var(--muted); }
+.local { margin-top: .5rem; border-top: 1px dashed var(--field-line); padding-top: 1rem; font-size: .9rem; }
+
+/* Your role: the guides, with tabs of their own, and their Mermaid diagrams (drawn by page.js) */
+.guide-tabs { display: flex; flex-wrap: wrap; gap: 1.25rem; border-bottom: 1px solid var(--line); margin: .75rem 0 1rem; }
+.guide-tabs button { border: none; border-bottom: 2px solid transparent; border-radius: 0; background: none; min-height: 0; padding: .35rem 0; font-weight: 400; color: var(--muted); }
+.guide-tabs button:hover { background: none; color: var(--ink); }
+.guide-tabs button[aria-selected="true"] { color: var(--ink); font-weight: 600; border-bottom-color: var(--red); }
+.guide[hidden] { display: none; }
+.guide h2 { font-size: 1.05rem; margin-top: 1.5rem; }
+.guide pre.mermaid { background: none; border: none; padding: 0; text-align: center; }
+.guide pre.mermaid-unavailable { background: var(--page); border: 1px solid var(--line); text-align: left; padding: .5rem .75rem; }
+.guide pre.mermaid-unavailable::before { content: "This diagram could not be drawn. Its source:"; display: block; color: var(--bad); margin-bottom: .5rem; }
+.guide-table { overflow-x: auto; margin: .5rem 0 1rem; }
+
+/*
+ * Narrow screens (tablets and phones): the tabs become a menu, so the content keeps the whole width: the table of people
+ * found doesn't fit beside the column on less. The button names the current tab and stays in view; page.js opens the
+ * menu (.open) over the content.
+ */
+#menu { display: none; }
+@media (max-width: 64rem) {
+  main.with-tabs { display: block; margin-left: auto; }
+  .side { top: 0; z-index: 10; background: var(--page); padding: .5rem 0; margin-bottom: .5rem; }
+  #menu { display: block; width: 100%; min-height: 2.5rem; padding: .4rem .85rem; text-align: left; }
+  .tabs { display: none; }
+  .side.open .tabs { display: flex; position: absolute; left: 0; right: 0; top: calc(100% - .25rem); background: var(--panel); border: 1px solid var(--field-line); border-radius: var(--radius); box-shadow: 0 6px 18px rgba(45, 41, 38, .18); padding: .25rem 0; }
+  .tabs button { padding: .65rem .85rem; }
+  .tabs button[aria-selected="true"] { background: var(--page); }
+  table.assignments { font-size: .85rem; }
+  table.assignments th, table.assignments td { padding: .4rem .3rem; }
+}
+/*
+ * Phones: one column, fields as wide as the screen and at 16px (so iOS doesn't zoom into one), and each table row a
+ * block whose cells take their column's heading as a label (data-label, set by page.js).
  */
 @media (max-width: 40rem) {
-  header.bar { padding: .5rem 1rem; }
-  header.bar p { font-size: .85rem; }
-  main { padding: 0 1rem; margin-top: .75rem; }
-  .tabs { overflow-x: auto; scrollbar-width: none; }
-  .tabs::-webkit-scrollbar { display: none; }
-  .tabs { gap: .15rem; }
-  .tabs button { flex: none; white-space: nowrap; padding: .5rem .45rem; font-size: .9rem; }
-  input, select, textarea { font-size: 1rem; }
-  button { min-height: 2.25rem; }
-  form#search .fields { grid-template-columns: 1fr; }
-  form#search .fields input, form#search .fields select { padding: .4rem .5rem; }
-  #narrow, form#issue input[name="label"], form#assign input[name="principal"], progress { width: 100%; box-sizing: border-box; }
+  header.bar { padding: .6rem 1rem; }
+  main { padding: 0 1rem; margin-top: .5rem; }
+  .card { padding: .9rem 1rem; }
+  input:not([type="checkbox"]), select { font-size: 1rem; height: 2.6rem; }
+  select[multiple] { height: auto; }
+  button { min-height: 2.6rem; }
+  td.actions button { min-height: 2.25rem; padding: .2rem .85rem; font-size: .875rem; }
+  .fields { grid-template-columns: 1fr; }
+  .narrow { max-width: none; }
   .inline-form { flex-direction: column; align-items: stretch; }
-  .inline-form input, .inline-form select { width: 100%; box-sizing: border-box; }
+  .inline-form input, .inline-form select { width: 100%; }
   table.assignments thead { display: none; }
   table.assignments, table.assignments tbody, table.assignments tr { display: block; width: 100%; }
-  table.assignments tr { border: 1px solid #ddd; border-radius: 8px; padding: .4rem .75rem; margin-bottom: .6rem; box-sizing: border-box; }
+  table.assignments tr { border-bottom: 1px solid var(--line); padding: .6rem 0; }
+  table.assignments tbody tr:last-child { border-bottom: none; padding-bottom: 0; }
   table.assignments td { display: flow-root; border: none; padding: .2rem 0 .2rem 7.25rem; overflow-wrap: anywhere; }
-  table.assignments td[data-label]::before { content: attr(data-label); float: left; width: 6.5rem; margin-left: -7.25rem; color: #666; font-weight: 600; }
+  table.assignments td[data-label]::before { content: attr(data-label); float: left; width: 6.5rem; margin-left: -7.25rem; color: var(--muted); font-weight: 600; }
   table.assignments td:not([data-label]) { padding-left: 0; }
   table.assignments td:empty { display: none; }
   table.assignments td.actions { text-align: right; }
+  table.assignments tbody tr:hover td { background: none; }
   table.display td { overflow-wrap: anywhere; }
   .guide-tabs { gap: .25rem 1rem; }
 }

@@ -107,9 +107,9 @@ describe('the local server\'s handlers', () => {
 
   it('shows each role its tabs, and a user without a role whom to ask', async () => {
     const tabsOf = async (user: string) => [...(await as(user)('GET', '/')).body.matchAll(/<button[^>]*data-tab="(\w+)"/g)].map(match => match[1]);
-    expect(await tabsOf('bugs')).toEqual(['showcase', 'tokens', 'admin', 'role']);
-    expect(await tabsOf('porky')).toEqual(['showcase', 'tokens', 'role']);
-    expect(await tabsOf('daffy')).toEqual(['showcase', 'role']);
+    expect(await tabsOf('bugs')).toEqual(['showcase', 'api', 'tokens', 'admin', 'role']);
+    expect(await tabsOf('porky')).toEqual(['showcase', 'api', 'tokens', 'role']);
+    expect(await tabsOf('daffy')).toEqual(['showcase', 'api', 'role']);
     const elmer = await as('elmer')('GET', '/');
     expect(elmer.status).toBe(200);
     expect(elmer.body).toContain('You have no access to this service');
@@ -127,7 +127,7 @@ describe('the local server\'s handlers', () => {
     expect(page.body).toContain('<strong>sample</strong>');
     // Mustache escapes / and = in the link, which the browser reads back
     expect(page.body).toContain('switch-user?user&#x3D;porky">Porky Pig</a>');
-    expect(page.body).toMatch(/<style>body \{/);
+    expect(page.body).toMatch(/<style>:root \{/);
     expect(page.body).toContain('var data = JSON.parse');
     const data = JSON.parse(page.body.match(/<script type="application\/json" id="page-data">(.*?)<\/script>/s)![1]);
     expect(data).toEqual({

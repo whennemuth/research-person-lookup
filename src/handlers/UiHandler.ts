@@ -214,6 +214,7 @@ const page = async (access: Access): Promise<string> => {
   const { principal, roles } = access;
   const tabs = [
     access.may('people:search') && { id: 'showcase', label: 'Search' },
+    roles.length > 0 && { id: 'api', label: 'API' },
     access.may('tokens:own') && { id: 'tokens', label: 'API tokens' },
     access.may('access:admin') && { id: 'admin', label: 'Administration' },
     roles.length > 0 && { id: 'role', label: 'Your role' }
