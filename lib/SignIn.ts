@@ -9,6 +9,7 @@
  */
 import { OriginFunctionUrl, OriginType, SecretsManagerSecret, ShibbolethAtEdgeConstruct } from 'shibboleth-sp-at-edge';
 import { IContext } from '../context/IContext';
+import { SIGN_IN_ID } from './ConsoleTree';
 import { PersonLookupStack } from './PersonLookupStack';
 
 /**
@@ -57,7 +58,7 @@ export const addSignIn = async (stack: PersonLookupStack, context: IContext): Pr
   };
   return ShibbolethAtEdgeConstruct.getInstance({
     scope: stack,
-    id: 'shibboleth-sp-at-edge',
+    id: SIGN_IN_ID,
     context: { ...context, ORIGIN: origin },
     httpOriginBase: { originType: OriginType.FUNCTION_URL, httpOrigin: stack.uiOrigin }
   });

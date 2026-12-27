@@ -422,7 +422,7 @@ address in a label into an "Unsupported markdown: link": keep addresses out of d
 | Path | What |
 |---|---|
 | `bin/`, `context/` | The CDK app; the landscape contexts and their type (`IContext.ts`, over shibboleth-sp-at-edge's) |
-| `lib/` | The stack (`PersonLookupStack.ts`), the sign-in (`SignIn.ts`), the synth-time secret checks, resource names, the stack name and the tagging |
+| `lib/` | The stack (`PersonLookupStack.ts`), the sign-in (`SignIn.ts`), where resources show in the CloudFormation console's tree (`ConsoleTree.ts`), the synth-time secret checks, resource names, the stack name and the tagging |
 | `src/api/` | API tokens and their table, the JWTs, the exchange, the rate limit, the API's specification (`OpenApi.ts`) |
 | `src/audit/` | The audit trail: its store, the masking, what each request records |
 | `src/authorization/` | The roles and actions, the gate, the access table |

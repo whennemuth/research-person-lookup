@@ -76,6 +76,9 @@ A synth of a landscape fails, before CloudFormation is asked anything, when the 
 a key, or the integration config secret is missing or has no `dataSource` or `dataTarget` (`lib/SecretChecks.ts`).
 Each deploy rotates the origin verification value, so page requests may briefly get 403 just after one.
 
+The CloudFormation console's tree view shows `tables`, `lambdas` (`ui`, `api`, `refresh`), `shibboleth-sp-at-edge` and
+`CDKMetadata` at its top level. `lib/ConsoleTree.ts` arranges it by changing only the path metadata the console reads.
+
 ## After the first deploy
 
 1. **The first Admin**, with the `LOOKUP_ACCESS` harness (`src/authorization/AccessStore.ts`):

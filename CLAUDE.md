@@ -40,6 +40,9 @@ the checks are in [README.md](README.md); read the section you need. Workspace-w
 
 - **The stack name stays within 25 characters** (`lib/StackName.ts`): the Shibboleth construct names a bucket
   `<stack name>-context-config-<account>-<region>`. `STACK_ID` is `person-lookup`, not the project name.
+- **Never move or rename a construct to tidy the CloudFormation console's tree**: its logical id would change, and a
+  deploy would replace it (or fail, as the tables, Lambdas and log groups have fixed names). `lib/ConsoleTree.ts` sets
+  where each resource shows; give a new one a place there (`test/ConsoleTree.test.ts` fails on a new top-level group).
 - `context/*.json` is git-ignored but for `example.context.json` (placeholders: synth works, a deploy is refused).
 - **CDM answers a BUID it doesn't know with an empty record** of that `personid`: `holdsPerson()` in
   `src/search/live/LiveSources.ts` treats it as not found.
@@ -107,6 +110,7 @@ the checks are in [README.md](README.md); read the section you need. Workspace-w
   mapping (`DataMapper`, current terms) and Huron's types, installed as a packed `.tgz` from the S3 package registry.
   Its request clients log URLs, so the search doesn't use them (Rules).
 - `../integration-huron-person-fargate/dashboard`: the sign-in, roles, audit and Person lookup this project borrows
-  from; `../integration-huron-person-fargate/lib/Tagging.ts`, the BU tagging copied to `lib/Tagging.ts`. The fargate
+  from; `../integration-huron-person-fargate/lib/Tagging.ts`, the BU tagging copied to `lib/Tagging.ts`;
+  its `lib/SingletonPlacement.ts`, whose names for CDK's helpers `lib/ConsoleTree.ts` uses. The fargate
   stack owns each landscape's integration config secret, which this service reads by name.
 - pi-status (github.com/whennemuth/pi-status): the local server, launcher and offline services were copied from it.

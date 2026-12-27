@@ -13,6 +13,7 @@
  */
 import * as cdk from 'aws-cdk-lib/core';
 import { loadContext } from '../context/loadContext';
+import { ConsoleTreeAspect } from '../lib/ConsoleTree';
 import { PersonLookupStack } from '../lib/PersonLookupStack';
 import { checkIntegrationSecret, checkServiceSecret } from '../lib/SecretChecks';
 import { addSignIn, readJwtPublicKey, signInContext } from '../lib/SignIn';
@@ -53,6 +54,9 @@ const main = async (): Promise<void> => {
     }
     await addSignIn(stack, context);
   }
+
+  // How the CloudFormation console shows the stack
+  ConsoleTreeAspect.applyTo(stack);
 
   // Every stack the app makes is tagged: this one, and the Shibboleth construct's us-east-1 edge-lambda stack
   for (const child of app.node.children) {
