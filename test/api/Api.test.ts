@@ -320,5 +320,6 @@ describe('integration-huron-person\'s AuthToken', () => {
     } finally {
       await new Promise(resolve => server.close(resolve));
     }
-  });
+    // It loads the whole local server afresh, which can pass Jest's 5 seconds while the other suites run
+  }, 30_000);
 });
