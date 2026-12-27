@@ -1,9 +1,8 @@
 /*
- * Copied from integration-huron-person-fargate/lib/Tagging.ts (itself from kuali-dms/lib/Tagging.ts), with one change:
- * getResourceId() consults the supplemental `othermappings` too (after the BU-documented `mappings`, so a log group
- * keeps `cwloggroup`), which the original declares but never reads. So this stack's Lambdas, tables, schedule and
- * distribution get a `Name` tag as well as its roles and log groups. Every table shares one `Name`
- * (`...-dynamodbtbl`), as every role already does.
+ * Copied from integration-huron-person-fargate/lib/Tagging.ts (itself from kuali-dms/lib/Tagging.ts, which declares the
+ * supplemental `othermappings` but doesn't read them). getResourceId() consults them after the BU-documented `mappings`
+ * (so a log group keeps `cwloggroup`), so this stack's Lambdas, tables, schedule and distribution get a `Name` tag as
+ * well as its roles and log groups. Every table shares one `Name` (`...-dynamodbtbl`), as every role already does.
  */
 import { Aspects, CfnResource, IAspect, Stack, Tags } from "aws-cdk-lib";
 import { IConstruct } from "constructs";
@@ -122,7 +121,7 @@ export class BU_NameTagAspect implements IAspect {
       'AWS::CloudWatchLogs::LogGroup': 'cwloggroup',
     };
 
-    // The BU-documented mappings first, then the supplemental ones (the original returns mappings' alone)
+    // The BU-documented mappings first, then the supplemental ones
     return mappings[resourceType] ?? othermappings[resourceType];
   }
 }
