@@ -79,7 +79,7 @@ const PEOPLE: SchemaOf<People> = {
   people: { type: 'array', items: ref('PersonSummary') },
   total: {
     type: 'integer', minimum: 0,
-    description: 'How many people match. Absent when the search was split into several Huron queries (many roles or sub-units), whose results may overlap'
+    description: 'How many people match. Absent when the search was split into several Huron queries (a unit with several roles, or many sub-units), whose results may overlap'
   },
   cursor: text('Send it back, with the same parameters, for the next page. Absent on the last page'),
   truncated: { type: 'boolean', description: `Whether more people match than the ${SEARCH_CEILING.toLocaleString('en-US')} a search serves: narrow the search for the rest` }
@@ -251,7 +251,7 @@ export const openApiDocument = (apiUrl?: string): Schema => {
           description: [
             'Every parameter given narrows the search, but for `roles`, which match any one of them. Give at least one of `sourceIdentifier`, `email`, `firstName`, `lastName`, `orgId`, `orgName` or `roles`.',
             'With a `sourceIdentifier` that finds someone, the other parameters are ignored. **Only a search by `sourceIdentifier` reaches the BU source**: every other one asks Huron, and finds only people who are in Huron.',
-            'A search that finds one person answers their details; any other, a page of summaries. For a whole list, search again with each answer\'s `cursor` until there is none.',
+            'A search that finds one person answers their details; any other, a page of summaries (as does one split into several Huron queries, even for one person). For a whole list, search again with each answer\'s `cursor` until there is none.',
             'It is a POST so that no name or email lands in a URL, or a log of URLs.',
             curl(`curl -X POST ${url}/api/v1/people/search \\`, '     -H "Authorization: Bearer <JWT>" -H "Content-Type: application/json" \\', '     -d \'{"lastName":"Duck","personType":"employee"}\'')
           ].join('\n\n'),

@@ -81,7 +81,7 @@ const PEOPLE: SamplePerson[] = [
 
 const ref = (id?: string) => {
   const org = id ? SAMPLE_ORGS.find(entry => entry.id === id) : undefined;
-  return org ? { hrn: org.hrn, name: org.name } : undefined;
+  return org ? { id: org.id, hrn: org.hrn, name: org.name } : undefined;
 };
 
 const email = (person: { first: string; last: string }): string =>

@@ -119,6 +119,9 @@ A search that finds one person answers that person: `display`, the fields the sy
 system answered, and for an `ApiUser` or `Admin` `person`, the whole record as that system holds it. Any other search
 answers a page of people, each a short summary.
 
+A unit with several roles, or with many sub-units, takes several Huron queries. It always answers pages, with no
+`total`, and a person who matches in more than one way can appear on more than one page: drop repeats by `hrn`.
+
 To get a whole list, loop: search, add the page's people, and search again with its `cursor` and the same parameters
 until an answer has none. A 2,000-person result at 200 a page takes 10 requests.
 

@@ -1,4 +1,5 @@
 import { Condition, Group, distribute, filterLength, filterParams, queryString, splitQuery } from '../../src/search/HuronQuery';
+import { readFilters } from '../../src/services/offline/OfflineSources';
 import { SearchError } from '../../src/search/SearchError';
 
 const c = (field: string, value: string, op: Condition['op'] = 'eq'): Condition => ({ field, op, value });
@@ -30,18 +31,35 @@ describe('Huron filters', () => {
     ];
     const params = filterParams(query);
     expect(params.map(([name]) => name)).toEqual([
-      'filter[0!organization.hrn!and]', 'filter[1!lastName!or]',
-      'filter[2!secondaryUnit.hrn!and]', 'filter[3!lastName!or]',
-      'filter[4!roles!and]'
+      'filter[100!organization.hrn!and]', 'filter[101!lastName!or]',
+      'filter[102!secondaryUnit.hrn!and]', 'filter[103!lastName!or]',
+      'filter[104!roles!and]'
     ]);
     expect(asHuronReadsIt(params)).toEqual(query.map(group => group.map(({ field, op, value }) => `${field}=${op}:${value}`)));
   });
 
   it('gives a single condition per group an or, and the last condition an and', () => {
     expect(filterParams([[c('roles', 'a')], [c('roles', 'b')]]).map(([name]) => name))
-      .toEqual(['filter[0!roles!or]', 'filter[1!roles!and]']);
+      .toEqual(['filter[100!roles!or]', 'filter[101!roles!and]']);
     expect(filterParams([[c('lastName', 'Bunny'), c('firstName', 'Bugs')]]).map(([name]) => name))
-      .toEqual(['filter[0!lastName!and]', 'filter[1!firstName!and]']);
+      .toEqual(['filter[100!lastName!and]', 'filter[101!firstName!and]']);
+  });
+
+  it('writes includeInactive first in its group, never carrying the or Huron would drop with it', () => {
+    const inactive = c('includeInactive', 'true');
+    const params = filterParams([
+      [c('organization.hrn', 'U'), inactive], [c('secondaryUnit.hrn', 'U'), c('lastName', 'Bunny'), inactive], [c('roles', 'R'), inactive]
+    ]);
+    expect(params.map(([name]) => name)).toEqual([
+      'filter[100!includeInactive!and]', 'filter[101!organization.hrn!or]',
+      'filter[102!includeInactive!and]', 'filter[103!secondaryUnit.hrn!and]', 'filter[104!lastName!or]',
+      'filter[105!includeInactive!and]', 'filter[106!roles!and]'
+    ]);
+  });
+
+  it('keeps its order past ten filters, as Huron sorts priorities as text', () => {
+    const query = Array.from({ length: 12 }, (_, i) => [c('roles', `R${i}`), c('lastName', `L${i}`)]);
+    expect(readFilters(filterParams(query)).groups).toEqual(query);
   });
 
   it('encodes values (HRNs, emails, spaces) and keeps the commas of an in list', () => {
@@ -57,7 +75,7 @@ describe('Huron filters', () => {
       'eq:Le%20Pew',
       'in:hrn%3Ahrs%3Aorgs%3A1,hrn%3Ahrs%3Aorgs%3A2'
     ]);
-    expect(queryString(params)).toContain('filter[2!lastName!and]=eq:Le%20Pew');
+    expect(queryString(params)).toContain('filter[102!lastName!and]=eq:Le%20Pew');
   });
 
   it('distributes alternatives: every unit field with every role, skipping a list of none', () => {
@@ -72,12 +90,26 @@ describe('Huron filters', () => {
   });
 
   it('splits groups over queries that each stay within the budget, keeping their order', () => {
-    const groups: Group[] = Array.from({ length: 12 }, (_, i) => [c('organization.hrn', `hrn:hrs:orgs:${i}`), c('lastName', 'Bunny')]);
+    const groups: Group[] = Array.from({ length: 12 }, (_, i) => [c('roles', `hrn:hrs:lists:roles/${i}`), c('lastName', 'Bunny')]);
     const queries = splitQuery(groups, 300);
     expect(queries.length).toBeGreaterThan(1);
     queries.forEach(query => expect(filterLength(query)).toBeLessThanOrEqual(300));
     expect(queries.flat()).toEqual(groups);
     expect(splitQuery(groups)).toHaveLength(1);
+  });
+
+  it('never names a unit field twice in a query, and fills as few queries as that allows', () => {
+    const units = ['organization.hrn', 'secondaryUnit.hrn', 'additionalUnit.hrn'].map(field => [c(field, 'U')]);
+    const roles = ['R1', 'R2', 'R3'].map(role => [c('roles', role)]);
+    const groups = distribute(units, roles);
+    const queries = splitQuery(groups);
+    expect(queries).toHaveLength(3);
+    queries.forEach(query => {
+      const fields = query.flat().map(({ field }) => field).filter(field => field !== 'roles');
+      expect(new Set(fields).size).toBe(fields.length);
+    });
+    expect(queries.flat()).toHaveLength(groups.length);
+    expect(queries.flat()).toEqual(expect.arrayContaining(groups));
   });
 
   it('halves an in list until each group fits, keeping every value once', () => {

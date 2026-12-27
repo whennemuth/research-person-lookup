@@ -6,14 +6,15 @@
  *    sourceIdentifier. Not found, the other parameters (rule 2) if they narrow the search, else no result.
  * 2. Otherwise one Huron search, every parameter and-ed: a unit in any of its three unit fields (and with
  *    includeSubUnits, the units below it in the primary unit), roles joined by or, personType by title. Written
- *    distributed (src/search/HuronQuery.ts), and split over several queries when one would pass the URL budget.
+ *    distributed (src/search/HuronQuery.ts), and split over several queries when one would pass the URL budget or
+ *    name a unit field twice (a unit with several roles).
  *
  * One person found: their display subset, and their whole record for a caller allowed full records. Several: slim
  * records a page at a time, with a cursor for the next page, up to a ceiling.
  */
 import { HuronPerson } from 'integration-huron-person';
 import { CursorState, decodeCursor, encodeCursor, fingerprint } from './Cursor';
-import { Condition, Group, Query, distribute, splitQuery } from './HuronQuery';
+import { Condition, Group, INCLUDE_INACTIVE, PRIMARY_UNIT_ID, Query, UNIT_FIELDS, distribute, splitQuery } from './HuronQuery';
 import { Lists, OrgEntry, OrgIndex } from './Lists';
 import { titleConditions } from './PersonType';
 import { CdmDisplayMapper, Display, SLIM_FIELDS, Slim, displayFromHuron, slimFromHuron } from './Records';
@@ -23,7 +24,7 @@ import { CdmRecord, CdmSource, HuronSource, SourceError } from './Sources';
 
 /** The most people a search serves, page after page: past it, narrow the search */
 export const SEARCH_CEILING = 2000;
-/** Sub-units go to Huron in `in` lists of this many HRNs (about 80 pass the URL limit) */
+/** Sub-units go to Huron in `in` lists of this many ids (fewer when they are long: fitGroup()) */
 export const SUB_UNIT_BATCH = 50;
 /** The most Huron queries one search may take */
 export const MAX_QUERIES = 100;
@@ -193,15 +194,19 @@ export class SearchService {
   private async unitAlternatives(criteria: SearchCriteria): Promise<Condition[][]> {
     const orgs = await this.ask('huron', () => this.params.lists.orgs());
     const unit = this.resolveUnit(criteria.org!, orgs);
-    const alternatives: Condition[][] = ['organization.hrn', 'secondaryUnit.hrn', 'additionalUnit.hrn']
-      .map(field => [{ field, op: 'eq', value: unit.hrn }]);
-    if (criteria.includeSubUnits) {
-      const below = orgs.descendantsOf(unit.hrn).map(entry => entry.hrn);
-      for (let start = 0; start < below.length; start += SUB_UNIT_BATCH) {
-        alternatives.push([{ field: 'organization.hrn', op: 'in', value: below.slice(start, start + SUB_UNIT_BATCH).join(',') }]);
-      }
+    const [primary, ...others] = UNIT_FIELDS;
+    const otherUnits: Condition[][] = others.map(field => [{ field, op: 'eq', value: unit.hrn }]);
+    const below = criteria.includeSubUnits ? orgs.descendantsOf(unit.hrn).map(entry => entry.id) : [];
+    if (!below.length) {
+      return [[{ field: primary, op: 'eq', value: unit.hrn }], ...otherUnits];
     }
-    return alternatives;
+    // The unit goes in the list with those below it, by id: Huron counts only the last of a list of HRNs
+    const wanted = [unit.id, ...below];
+    const batches: Condition[][] = [];
+    for (let start = 0; start < wanted.length; start += SUB_UNIT_BATCH) {
+      batches.push([{ field: PRIMARY_UNIT_ID, op: 'in', value: wanted.slice(start, start + SUB_UNIT_BATCH).join(',') }]);
+    }
+    return [...batches, ...otherUnits];
   }
 
   private resolveUnit(org: { id: string } | { name: string }, orgs: OrgIndex): OrgEntry {
@@ -236,9 +241,9 @@ export class SearchService {
     return [...new Set(resolved.map(role => role!.hrn))].map(hrn => [{ field: 'roles', op: 'eq', value: hrn }]);
   }
 
-  /** Huron leaves inactive people out unless asked; the flag goes in every group */
+  /** Huron leaves inactive people out unless asked; the flag goes in every group, as a split search sends them apart */
   private inactive(criteria: SearchCriteria): Condition[] {
-    return criteria.includeInactive ? [{ field: 'includeInactive', op: 'eq', value: 'true' }] : [];
+    return criteria.includeInactive ? [{ field: INCLUDE_INACTIVE, op: 'eq', value: 'true' }] : [];
   }
 
   private async onePerson(person: HuronPerson, options: SearchOptions): Promise<OnePerson> {

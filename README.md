@@ -175,7 +175,8 @@ npx tsx src/lists/Refresh.ts
   person's `DataMapper`), then to Huron by `sourceIdentifier`, then, if other parameters narrow it, rule 2.
 - **Anything else** is one Huron search, every parameter `and`-ed. `HuronQuery.ts` writes it in Huron's filter syntax
   (no parentheses: and-groups joined by `or`, a unit distributed over its three unit fields and each role), and splits
-  it over several requests when one would pass the CDN's URL limit; a cursor then pages through them in turn.
+  it over several requests when one would pass the CDN's URL limit or name a unit field twice, which Huron refuses (so
+  a unit with several roles takes a request a role); a cursor then pages through them in turn.
 - **Responses**: one person as their display subset (plus the whole record for `fullRecords`), several as slim
   records a page at a time, up to a ceiling of 2,000.
 - **Live sources never log a URL**: `src/search/live/` asks Huron and CDM through its own small clients, because

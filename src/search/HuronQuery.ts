@@ -6,8 +6,17 @@
  * `A(and) B(or) C(and) D` is `(A and B) or (C and D)`, and a group is written as its conditions joined by `and`, the
  * last of them carrying the `or` to the next group. A field may appear in several groups, at different priorities.
  *
- * The CDN in front of Huron refuses a request whose query runs past about 2,100 characters (a 403 before Huron sees
- * it). splitQuery() packs the groups into as few queries as keep each query's filters within URL_BUDGET.
+ * includeInactive is not a condition to Huron but a setting, which it takes out along with its `and`/`or`. Last in a
+ * group it would take the `or` with it, and the groups would be `and`-ed, matching hardly anyone (measured against
+ * Huron, 2026-12-27). So it is written first in its group, wherever the caller put it.
+ *
+ * Huron also sorts the priorities as text, so past ten filters counted from 0 the groups were mixed up, without an error
+ * (measured 2026-12-27). So priorities count from FIRST_PRIORITY.
+ *
+ * Two things limit what one request may hold, so splitQuery() packs the groups into as few queries as keep to both:
+ * - the CDN in front of Huron refuses a query that runs past about 2,100 characters (a 403 before Huron sees it);
+ * - Huron refuses a request that names a unit field twice (a 400, "An item with the same key has already been added":
+ *   measured 2026-12-27). Names, titles and roles may repeat, and so may an email that follows another condition.
  */
 import { SearchError } from './SearchError';
 
@@ -20,6 +29,21 @@ export type Query = Group[];
 
 export const PERSONS_PATH = '/api/v2/persons';
 
+/** Asks Huron for inactive people too: sent as a filter, but a setting for the whole request (filterParams()) */
+export const INCLUDE_INACTIVE = 'includeInactive';
+
+/**
+ * A person's three units, by HRN. Huron answers a request that names one of these fields twice with a 400
+ * (splitQuery()), and counts only the last value of an `in` list of them: list units by PRIMARY_UNIT_ID instead.
+ */
+export const UNIT_FIELDS = ['organization.hrn', 'secondaryUnit.hrn', 'additionalUnit.hrn'];
+
+/** A person's primary unit by its id (its BU code), which Huron takes an `in` list of, more than once in a request too */
+export const PRIMARY_UNIT_ID = 'organization.id';
+
+/** The first filter's priority: Huron sorts priorities as text ("10" before "2"), so all must have as many digits */
+const FIRST_PRIORITY = 100;
+
 /** The most characters a query's encoded filters may take (the CDN's limit is about 2,100 for the whole query) */
 export const URL_BUDGET = 1800;
 
@@ -28,12 +52,18 @@ const encodeValue = ({ op, value }: Condition): string => op === 'in'
   ? value.split(',').map(part => encodeURIComponent(part.trim())).join(',')
   : encodeURIComponent(value);
 
+/** A group with includeInactive first, so that a condition Huron keeps carries the group's `or` */
+const settingFirst = (group: Group): Group => [
+  ...group.filter(({ field }) => field === INCLUDE_INACTIVE),
+  ...group.filter(({ field }) => field !== INCLUDE_INACTIVE)
+];
+
 /** The query's filter parameters, in priority order, names and values as they go on the URL */
 export const filterParams = (query: Query): [string, string][] => {
   const params: [string, string][] = [];
-  let priority = 0;
+  let priority = FIRST_PRIORITY;
   query.forEach((group, groupIndex) => {
-    group.forEach((condition, index) => {
+    settingFirst(group).forEach((condition, index) => {
       const joinsNextGroup = index === group.length - 1 && groupIndex < query.length - 1;
       params.push([`filter[${priority++}!${condition.field}!${joinsNextGroup ? 'or' : 'and'}]`, `${condition.op}:${encodeValue(condition)}`]);
     });
@@ -68,21 +98,23 @@ export const fitGroup = (group: Group, budget: number): Group[] => {
     group.map((condition, at) => at === index ? { ...condition, value: part.join(',') } : condition), budget));
 };
 
+const unitFields = (groups: Group[]): string[] => groups.flat().map(({ field }) => field).filter(field => UNIT_FIELDS.includes(field));
+
 /**
- * Pack groups into queries, in order, each within the budget (a group too long alone is first fitted: fitGroup()).
+ * Pack groups into queries, each group into the first with room for it: within the budget (a group too long alone is
+ * first fitted: fitGroup()), and no unit field named twice.
  */
 export const splitQuery = (groups: Group[], budget: number = URL_BUDGET): Query[] => {
   const queries: Query[] = [];
-  let current: Query = [];
   for (const group of groups.flatMap(candidate => fitGroup(candidate, budget))) {
-    if (current.length && filterLength([...current, group]) > budget) {
-      queries.push(current);
-      current = [];
+    const named = unitFields([group]);
+    const roomy = queries.find(query =>
+      !unitFields(query).some(field => named.includes(field)) && filterLength([...query, group]) <= budget);
+    if (roomy) {
+      roomy.push(group);
+    } else {
+      queries.push([group]);
     }
-    current.push(group);
-  }
-  if (current.length) {
-    queries.push(current);
   }
   return queries;
 };

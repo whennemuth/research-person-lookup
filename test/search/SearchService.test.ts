@@ -194,6 +194,27 @@ describe('the search, rule 2: Huron by the other parameters', () => {
       .toEqual(['Elmer Fudd', 'Foghorn Leghorn', 'Pepe Le Pew', 'Prissy Hen']);
   });
 
+  it.each([
+    ['several roles', { roles: ['Principal Investigator', 'Grants Manager'] }],
+    ['a unit and several roles', { orgId: '10000011', roles: ['Principal Investigator', 'Grants Manager'] }],
+    ['a unit and those below it', { orgId: '10000001', includeSubUnits: true, pageSize: 50 }],
+    ['a unit and a person type', { orgId: '10000040', personType: 'employee' }]
+  ])('asked for inactive people too, still finds the active ones by %s', async (_, request) => {
+    const { service } = make();
+    const active = names(await service.search(request, searcher));
+    expect(active.length).toBeGreaterThan(1);
+    expect(names(await service.search({ ...request, includeInactive: true }, searcher))).toEqual(expect.arrayContaining(active));
+  });
+
+  it('asks for inactive people in each request of a split search', async () => {
+    const huron = new InMemoryHuronSource(SAMPLE_HURON_PEOPLE);
+    const { service } = make({ huron, limits: { urlBudget: 150 } });
+    const pages = await allPages(service, { orgId: '10000013', includeInactive: true });
+    expect(pages.flatMap(page => page.people.map(person => person.lastName))).toContain('Le Pew');
+    expect(huron.requests.length).toBeGreaterThan(1);
+    huron.requests.forEach(request => expect(request).toContain('includeInactive'));
+  });
+
   it('pages with a cursor until everyone is served once', async () => {
     const { service } = make();
     const pages = await allPages(service, { orgId: '10000001', includeSubUnits: true, pageSize: 5 });
@@ -231,21 +252,39 @@ describe('the search, rule 2: Huron by the other parameters', () => {
     const pages = await allPages(service, body);
     expect(pages.every(page => page.total === undefined)).toBe(true);
     const split = pages.flatMap(page => page.people.map(person => `${person.firstName} ${person.lastName}`));
-    // The same search with room for one query
-    const { service: whole } = make({ huron: new InMemoryHuronSource(SAMPLE_HURON_PEOPLE, 100_000), limits: { urlBudget: 100_000 } });
-    const unsplit = people(await whole.search({ ...body, pageSize: 200 }, searcher));
-    expect(unsplit.cursor).toBeUndefined();
-    expect([...new Set(split)].sort()).toEqual(names(unsplit));
+    // The same people, worked out from the sample records
+    const below = new Set(['10000001'].map(id => SAMPLE_ORGS.find(org => org.id === id)!.hrn));
+    const unit = [...below][0];
+    for (let size = 0; size !== below.size;) {
+      size = below.size;
+      SAMPLE_ORGS.filter(org => org.parentHrn && below.has(org.parentHrn)).forEach(org => below.add(org.hrn));
+    }
+    const roles = SAMPLE_ROLES.filter(role => body.roles.includes(role.name)).map(role => role.hrn);
+    expect(roles).toHaveLength(3);
+    const expected = SAMPLE_HURON_PEOPLE
+      .filter(person => person.active !== false && person.roles?.some(role => roles.includes(role.hrn)))
+      .filter(person => below.has(person.organization?.hrn ?? '') || [person.secondaryUnit?.hrn, person.additionalUnit?.hrn].includes(unit))
+      .map(person => `${person.firstName} ${person.lastName}`);
+    expect(expected.length).toBeGreaterThan(5);
+    expect([...new Set(split)].sort()).toEqual(expected.sort());
     expect(split.length).toBeGreaterThanOrEqual(new Set(split).size);
     expect(pages.slice(0, -1).every(page => page.people.length > 0)).toBe(true);
     expect(huron.requests.length).toBeGreaterThan(1);
   });
 
-  it('distributes a unit over its three fields and the roles: 3 x roles groups', async () => {
+  it('distributes a unit over its three fields and the roles: a query a role, each of 3 groups', async () => {
     const { service } = make();
-    const [query] = await service.queries(parseSearchRequest({ orgId: '10000011', roles: ['Principal Investigator', 'Grants Manager'], lastName: 'Duck' }));
-    expect(query).toHaveLength(6);
-    expect(filterParams(query).filter(([name]) => name.includes('!lastName!'))).toHaveLength(6);
+    const queries = await service.queries(parseSearchRequest({ orgId: '10000011', roles: ['Principal Investigator', 'Grants Manager'], lastName: 'Duck' }));
+    expect(queries.map(query => query.length)).toEqual([3, 3]);
+    queries.forEach(query => expect(filterParams(query).filter(([name]) => name.includes('!lastName!'))).toHaveLength(3));
+  });
+
+  it('lists a unit with those below it by id, as Huron counts only the last of a list of HRNs', async () => {
+    const { service } = make();
+    const [query, ...more] = await service.queries(parseSearchRequest({ orgId: '10000030', includeSubUnits: true }));
+    expect(more).toEqual([]);
+    expect(query.map(([{ field, op }]) => [field, op])).toEqual([['organization.id', 'in'], ['secondaryUnit.hrn', 'eq'], ['additionalUnit.hrn', 'eq']]);
+    expect(query[0][0].value.split(',')).toEqual(expect.arrayContaining(['10000030', '10000031', '10000032']));
   });
 });
 

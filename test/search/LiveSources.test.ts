@@ -41,7 +41,7 @@ describe('the live sources', () => {
     const source = new LiveHuronSource(client());
     const page = await source.search([[{ field: 'lastName', op: 'eq', value: 'Bunny' }]], 2, 20, ['hrn', 'firstName']);
     expect(page).toEqual({ people: [{ hrn: 'hrn:hrs:persons:1', firstName: 'Bugs' }], total: 41 });
-    expect(calls[0].url).toBe(`${BASE}/api/v2/persons?filter[0!lastName!and]=eq:Bunny&pagination[offset]=2&pagination[pageSize]=20&include=hrn,firstName`);
+    expect(calls[0].url).toBe(`${BASE}/api/v2/persons?filter[100!lastName!and]=eq:Bunny&pagination[offset]=2&pagination[pageSize]=20&include=hrn,firstName`);
     expect(calls[0].headers.Authorization).toMatch(/^Bearer x\./);
     expect(authenticate).toHaveBeenCalledTimes(1);
     nothingLogged('Bunny');

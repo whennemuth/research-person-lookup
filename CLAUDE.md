@@ -44,15 +44,19 @@ the checks are in [README.md](README.md); read the section you need. Workspace-w
 - **CDM answers a BUID it doesn't know with an empty record** of that `personid`: `holdsPerson()` in
   `src/search/live/LiveSources.ts` treats it as not found.
 - **Huron's filter syntax is written in one place**, `src/search/HuronQuery.ts`: no parentheses, a filter's `and`/`or`
-  joins it to the next, `and` binds tighter. Build searches as and-groups and let it write and split them.
+  joins it to the next, `and` binds tighter. Build searches as and-groups and let it write and split them. Four
+  traps: `includeInactive` is a setting Huron removes along with its `and`/`or` (so it goes first in a group); a request
+  that names a unit field twice is refused with a 400; of an `in` list of unit HRNs Huron counts only the last (so units
+  are listed by `organization.id`); and it sorts priorities as text (so they all have three digits). Only the second
+  gives an error: the others answer with the wrong people.
 - **The refresh refuses to delete more than half of a table** (`src/lists/Refresh.ts`), so a short read from Huron
   can't empty the picklists; a real reorganization that large is run by hand with a higher `maxDeleteShare`.
 - **The sample CDM records must read to `DataMapper` as real ones do** (`src/services/offline/SamplePeople.ts`,
   trimmed from integration-huron-person's `bugs.json`): a new huron-person package can change what the mapper reads,
   as when it began taking only a University email from `PersonRegistryVDS`. That package is republished at the same
   version, so `npm ci` then fails its integrity check: pin the hash fargate's `package-lock.json` has.
-- **The Huron stand-in** (`src/services/offline/OfflineSources.ts`) copies Huron's behavior as Phase 0 measured it;
-  when live Huron disagrees, fix the stand-in too.
+- **The Huron stand-in** (`src/services/offline/OfflineSources.ts`) copies Huron's behavior as measured, reading the
+  filters as sent; when live Huron disagrees, fix the stand-in too. Check a new query shape against live Huron.
 - **The page's script and styles lose only whole-line comments** when inlined (`src/templates/Compact.ts`): a `//`
   after code stays, unlike the dashboard's minifier. Run `npm run build` after changing `templates/`; a test fails
   while `src/templates/TemplateConstants.ts` is out of date. `templates/*.js` is un-ignored in `.gitignore` (the repo
