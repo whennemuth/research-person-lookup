@@ -95,10 +95,11 @@ The local server needs nothing deployed and no AWS access:
   `templates/page.css`; a new tab needs an icon in `templates/page.mustache`.
 - **The search** answers `POST /api/search` (a JSON body of parameters); ApiUser and Admin also get a person's whole
   record. The Search tab's form asks it: one person by BUID, or a list fetched a page at a time up to the ceiling
-  (2,000) and then narrowed in the page, with the request the API would take shown beneath. The form grays out what
-  can't be combined (a unit's code and name, sub-units without a unit) and shows other refusals with its own labels in
-  place of the parameters' names; the search itself still checks everything. When a BUID isn't found and the other
-  fields were used, a notice says so.
+  (2,000) and then narrowed and shown 10 at a time in the page, with the request the API would take shown beneath.
+  Looking up one of the list shows the wait, then the person or the failure, in the panel above it. The form grays out
+  what can't be combined (a unit's code and name, sub-units without a unit) and shows other refusals with its own
+  labels in place of the parameters' names; the search itself still checks everything. When a BUID isn't found and the
+  other fields were used, a notice says so.
 - **The audit trail** is kept in memory, its masks keyed by a key made at start-up.
 - **The API** is at `http://localhost:3000/api/v1`, with the tokens issued on the API tokens tab. The JWT signing key
   is made at start-up and tokens are kept in memory, so a restart forgets both: issue a new token after one.

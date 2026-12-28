@@ -104,6 +104,17 @@ fieldset label.included { opacity: .6; cursor: default; }
 progress { display: block; width: 100%; height: .5rem; margin: 0 0 1.25rem; accent-color: var(--red); }
 progress[hidden] { display: none; }
 
+/* A lookup under way, in the person's panel; the pages of a list, under it */
+.wait { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem .75rem; margin-bottom: .75rem; }
+.pages { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: .85rem; font-size: .875rem; }
+.wait[hidden], .pages[hidden] { display: none; }
+#people-range { min-width: 8rem; text-align: center; }
+.spinner { width: 1.25rem; height: 1.25rem; box-sizing: border-box; border: 3px solid var(--line); border-top-color: var(--red); border-radius: 50%; animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 3s; } }
+#person:focus { outline: none; }
+#person pre { margin-top: .75rem; }
+
 /* Tables */
 table.assignments { border-collapse: collapse; width: 100%; font-size: .875rem; }
 table.assignments th { font-size: .8rem; font-weight: 600; color: var(--muted); border-bottom: 1px solid var(--line); white-space: nowrap; }
@@ -111,6 +122,10 @@ table.assignments th, table.assignments td { text-align: left; padding: .5rem; }
 table.assignments td { border-bottom: 1px solid var(--line-soft); }
 table.assignments tbody tr:last-child td { border-bottom: none; }
 table.assignments tbody tr:hover td { background: #faf9f8; }
+/* The person looked up from the list */
+table.assignments tbody tr.chosen, table.assignments tbody tr.chosen:hover td { background: var(--line-soft); }
+table.assignments tbody tr.chosen { box-shadow: inset 3px 0 0 var(--red); }
+tr.chosen .badge { background: var(--panel); }
 table.assignments td.actions { white-space: nowrap; text-align: right; }
 table.assignments td.name { font-weight: 600; }
 table.assignments td.empty { text-align: center; color: var(--muted); padding: 1.25rem .5rem; }
@@ -174,6 +189,8 @@ details.limits summary { cursor: pointer; color: var(--muted); }
 #menu { display: none; }
 @media (max-width: 64rem) {
   main.with-tabs { display: block; margin-left: auto; }
+  /* Clear of the menu, which stays at the top, when page.js brings one of these into view */
+  #person, #people-count, #people-rows tr { scroll-margin-top: 4rem; }
   .side { top: 0; z-index: 10; background: var(--page); padding: .5rem 0; margin-bottom: .5rem; }
   #menu { display: block; width: 100%; min-height: 2.5rem; padding: .4rem .85rem; text-align: left; }
   .tabs { display: none; }
@@ -209,6 +226,9 @@ details.limits summary { cursor: pointer; color: var(--muted); }
   table.assignments td:empty { display: none; }
   table.assignments td.actions { text-align: right; }
   table.assignments tbody tr:hover td { background: none; }
+  table.assignments tbody tr.chosen { box-shadow: .4rem 0 0 var(--line-soft), -.4rem 0 0 var(--line-soft), calc(-.4rem - 3px) 0 0 var(--red); }
   table.display td { overflow-wrap: anywhere; }
+  .pages button { flex: 1; padding: .3rem .4rem; }
+  #people-range { flex-basis: 100%; order: -1; }
   .guide-tabs { gap: .25rem 1rem; }
 }

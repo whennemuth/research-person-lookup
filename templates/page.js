@@ -55,12 +55,13 @@
     button.setAttribute('aria-busy', isBusy ? 'true' : 'false');
   }
 
-  /* A call to the page's own /api routes: the JSON answer, or an Error with the refusal's message */
-  async function call(method, path, body) {
+  /* A call to the page's own /api routes: the JSON answer, or an Error with the refusal's message. A signal can end it */
+  async function call(method, path, body, signal) {
     var response = await fetch(path, {
       method: method,
       headers: body ? { 'Content-Type': 'application/json' } : {},
       body: body ? JSON.stringify(body) : undefined,
+      signal: signal,
       credentials: 'same-origin'
     });
     var json = await response.json().catch(function () { return {}; });
@@ -327,7 +328,8 @@
 
   /*
    * The showcase: one person by BUID (the display subset, and the whole record for roles allowed it), or a list,
-   * fetched a page at a time up to the search's ceiling (phase 1), then narrowed in the page (phase 2)
+   * fetched a page at a time up to the search's ceiling (phase 1), then narrowed and shown PAGE_SIZE at a time in the
+   * page (phase 2). One of the list can be looked up, into the same panel.
    */
   function showcaseTab() {
     var form = document.getElementById('search');
@@ -348,8 +350,17 @@
       personType: 'person type', includeSubUnits: '“Also units below the unit”',
       includeInactive: '“Include people Huron marks inactive”'
     };
-    var SHOWN = 200;
+    var PAGE_SIZE = 10;
+    var pages = document.getElementById('people-pages');
+    var waiting = document.getElementById('person-wait');
+    var failed = document.getElementById('person-failed');
+    var back = document.getElementById('person-back');
     var found = [];
+    /* The list's page shown (from 0) and its rows, the person looked up from it, and the lookup under way */
+    var page = 0;
+    var rows = [];
+    var chosen;
+    var lookup;
     var run = 0;
     var stopped = false;
 
@@ -441,7 +452,10 @@
     }
 
     function clearResults() {
+      endLookup();
+      chosen = undefined;
       found = [];
+      page = 0;
       personSection.hidden = true;
       peopleSection.hidden = true;
       progress.hidden = true;
@@ -449,9 +463,26 @@
       say(status, '');
     }
 
+    /* The person's panel as a lookup goes: 'waiting', 'failed' or 'found'. Back to the list, only for one from it */
+    function showPanel(part) {
+      waiting.hidden = part !== 'waiting';
+      personSection.setAttribute('aria-busy', part === 'waiting' ? 'true' : 'false');
+      document.getElementById('person-table').hidden = part !== 'found';
+      fullRecord.hidden = true;
+      if (fullToggle) {
+        fullToggle.hidden = true;
+      }
+      if (part !== 'failed') {
+        say(failed, '');
+      }
+      back.hidden = !chosen || part === 'waiting';
+      personSection.hidden = false;
+    }
+
     function showPerson(answer) {
+      showPanel('found');
       var display = answer.display;
-      var rows = [
+      var fields = [
         ['Name', nameOf(display)],
         ['BUID', display.sourceIdentifier],
         ['Email', display.email],
@@ -466,19 +497,17 @@
       ];
       var body = document.getElementById('person-fields');
       body.replaceChildren();
-      rows.filter(function (row) { return row[1]; }).forEach(function (row) {
+      fields.filter(function (field) { return field[1]; }).forEach(function (field) {
         var tr = el('tr');
-        tr.appendChild(el('th', row[0]));
-        tr.appendChild(el('td', row[1]));
+        tr.appendChild(el('th', field[0]));
+        tr.appendChild(el('td', field[1]));
         body.appendChild(tr);
       });
-      fullRecord.hidden = true;
       fullRecord.textContent = answer.person ? JSON.stringify(answer.person, null, 2) : '';
       if (fullToggle) {
         fullToggle.hidden = !answer.person;
         fullToggle.textContent = 'Show full record';
       }
-      personSection.hidden = false;
     }
 
     if (fullToggle) {
@@ -488,17 +517,29 @@
       });
     }
 
-    /* Phase 2: the list narrowed by what is typed, the first SHOWN of it shown */
-    function showPeople() {
+    /* Phase 2: the people found who match what is typed */
+    function narrowed() {
       var words = narrow.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
-      var matching = found.filter(function (person) {
+      return found.filter(function (person) {
         var text = [nameOf(person), person.sourceIdentifier, person.email, person.title, person.personType, unitOf(person.organization)]
           .join(' ').toLowerCase();
         return words.every(function (word) { return text.indexOf(word) >= 0; });
       });
-      var rows = document.getElementById('people-rows');
-      rows.replaceChildren();
-      matching.slice(0, SHOWN).forEach(function (person) {
+    }
+
+    function lastPage(matching) {
+      return Math.max(0, Math.ceil(matching.length / PAGE_SIZE) - 1);
+    }
+
+    /* The list's current page */
+    function showPeople() {
+      var matching = narrowed();
+      var last = lastPage(matching);
+      page = Math.min(page, last);
+      var start = page * PAGE_SIZE;
+      var body = document.getElementById('people-rows');
+      body.replaceChildren();
+      rows = matching.slice(start, start + PAGE_SIZE).map(function (person) {
         var tr = el('tr', null, person.active === false ? { class: 'inactive' } : {});
         var name = el('td', nameOf(person), { class: 'name' });
         if (person.active === false) {
@@ -512,33 +553,128 @@
         tr.appendChild(cellOf(person.personType && badge(person.personType)));
         tr.appendChild(el('td', unitOf(person.organization)));
         var actions = el('td', null, { class: 'actions' });
+        var look;
         if (person.sourceIdentifier) {
-          var look = el('button', 'Look up', { type: 'button' });
-          look.addEventListener('click', function () { lookUp(person.sourceIdentifier); });
+          look = el('button', 'Look up', { type: 'button' });
+          look.addEventListener('click', function () { lookUp(person); });
           actions.appendChild(look);
         }
         tr.appendChild(actions);
-        rows.appendChild(tr);
+        body.appendChild(tr);
+        return { person: person, tr: tr, look: look };
       });
-      document.getElementById('people-count').textContent = (words.length ? matching.length + ' of ' + found.length + ' match' : found.length + ' found')
-        + (matching.length > SHOWN ? '; the first ' + SHOWN + ' are shown: narrow the list to see others' : '');
+      markRows();
+      document.getElementById('people-count').textContent = narrow.value.trim()
+        ? matching.length + ' of ' + found.length + ' match' : found.length + ' found';
+      document.getElementById('people-range').textContent = (start + 1) + '–' + (start + rows.length) + ' of ' + matching.length;
+      Array.prototype.forEach.call(pages.querySelectorAll('button'), function (button) {
+        var backward = /first|previous/.test(button.getAttribute('data-page'));
+        button.disabled = backward ? page === 0 : page === last;
+      });
+      pages.hidden = matching.length <= PAGE_SIZE;
       peopleSection.hidden = !found.length;
     }
 
-    narrow.addEventListener('input', showPeople);
-
-    /* One person from the list, shown above it */
-    async function lookUp(buid) {
-      try {
-        var answer = await call('POST', '/api/search', { sourceIdentifier: buid });
-        if (answer.display) {
-          showPerson(answer);
-          personSection.scrollIntoView({ behavior: 'smooth' });
+    /* The row of the person looked up stands out, and no other lookup starts while one is under way */
+    function markRows() {
+      rows.forEach(function (row) {
+        row.tr.classList.toggle('chosen', row.person === chosen);
+        if (row.look) {
+          row.look.disabled = Boolean(lookup);
         }
+      });
+    }
+
+    narrow.addEventListener('input', function () {
+      page = 0;
+      showPeople();
+    });
+
+    /* Another page of the list, from its top if that is out of view (a phone shows a few people at a time) */
+    pages.addEventListener('click', function (event) {
+      var to = event.target.getAttribute('data-page');
+      if (!to) {
+        return;
+      }
+      page = { first: 0, previous: page - 1, next: page + 1, last: lastPage(narrowed()) }[to];
+      showPeople();
+      var count = document.getElementById('people-count');
+      if (count.getBoundingClientRect().top < 0) {
+        count.scrollIntoView({ block: 'start', behavior: 'instant' });
+      }
+    });
+
+    /*
+     * One person from the list, in the panel above it. The panel comes into view at once, showing the wait, and never
+     * glides there: scrolling by hand would stop it on the way. ROOM is about what a person's fields take, so the panel
+     * needn't move again when they arrive.
+     */
+    var ROOM = 420;
+    async function lookUp(person) {
+      endLookup();
+      var mine = lookup = new AbortController();
+      chosen = person;
+      markRows();
+      showPanel('waiting');
+      document.getElementById('person-waiting').textContent = 'Looking up ' + (nameOf(person) || person.sourceIdentifier) + '…';
+      var top = personSection.getBoundingClientRect().top;
+      if (top < parseFloat(getComputedStyle(personSection).scrollMarginTop) || top + ROOM > window.innerHeight) {
+        personSection.scrollIntoView({ block: 'start', behavior: 'instant' });
+      }
+      personSection.focus({ preventScroll: true });
+      var answer;
+      var problem;
+      try {
+        answer = await call('POST', '/api/search', Object.assign({ sourceIdentifier: person.sourceIdentifier },
+          person.active === false ? { includeInactive: true } : {}), mine.signal);
+        problem = answer.display ? undefined : answer.people.length ? 'More than one person has that BUID.' : 'No one was found with that BUID.';
       } catch (error) {
-        say(status, inFormWords(error.message), 'bad');
+        problem = inFormWords(error.message);
+      }
+      /* Canceled, or overtaken by a new search */
+      if (lookup !== mine) {
+        return;
+      }
+      lookup = undefined;
+      markRows();
+      if (problem) {
+        showPanel('failed');
+        say(failed, problem, 'bad');
+      } else {
+        showPerson(answer);
       }
     }
+
+    /* Stop waiting for the lookup under way, if any (the server may still finish it) */
+    function endLookup() {
+      if (lookup) {
+        var ending = lookup;
+        lookup = undefined;
+        ending.abort();
+        markRows();
+      }
+    }
+
+    /* Back to the row of the person looked up, on whichever page it is, or to the list if narrowing took it out */
+    function backToList() {
+      var at = narrowed().indexOf(chosen);
+      if (at < 0) {
+        peopleSection.scrollIntoView({ block: 'start', behavior: 'instant' });
+        return;
+      }
+      page = Math.floor(at / PAGE_SIZE);
+      showPeople();
+      var row = rows[at % PAGE_SIZE];
+      row.tr.scrollIntoView({ block: 'center', behavior: 'instant' });
+      row.look.focus({ preventScroll: true });
+    }
+
+    back.addEventListener('click', backToList);
+    document.getElementById('person-cancel').addEventListener('click', function () {
+      endLookup();
+      personSection.hidden = true;
+      backToList();
+    });
 
     /*
      * Whether a BUID was given but not found, so the search fell back to the other fields: then no one it found has

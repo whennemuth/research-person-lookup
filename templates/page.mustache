@@ -99,12 +99,20 @@
       <p id="search-status" role="status"></p>
       <progress id="search-progress" hidden></progress>
 
-      <section id="person" class="card" hidden>
-        <h2>The person</h2>
-        <table class="display"><tbody id="person-fields"></tbody></table>
-        <p>
+      <!-- One person: a BUID search's, or one looked up from the list, with the wait and any failure shown here too -->
+      <section id="person" class="card" tabindex="-1" aria-labelledby="person-heading" hidden>
+        <h2 id="person-heading">The person</h2>
+        <div id="person-wait" class="wait" hidden>
+          <span class="spinner" aria-hidden="true"></span>
+          <span id="person-waiting" role="status"></span>
+          <button type="button" id="person-cancel">Cancel</button>
+        </div>
+        <p id="person-failed" role="status"></p>
+        <table class="display" id="person-table"><tbody id="person-fields"></tbody></table>
+        <div class="buttons">
           {{#fullRecords}}<button type="button" id="full-toggle" hidden>Show full record</button>{{/fullRecords}}
-        </p>
+          <button type="button" id="person-back" hidden>Back to the list</button>
+        </div>
         <pre id="full-record" hidden></pre>
       </section>
 
@@ -116,6 +124,13 @@
           <thead><tr><th>Name</th><th>BUID</th><th>Email</th><th>Title</th><th>Type</th><th>Unit</th><th></th></tr></thead>
           <tbody id="people-rows"></tbody>
         </table>
+        <nav id="people-pages" class="pages" aria-label="Pages of people found" hidden>
+          <button type="button" data-page="first">First</button>
+          <button type="button" data-page="previous">Previous</button>
+          <span id="people-range" role="status"></span>
+          <button type="button" data-page="next">Next</button>
+          <button type="button" data-page="last">Last</button>
+        </nav>
       </section>
 
       <section class="card">

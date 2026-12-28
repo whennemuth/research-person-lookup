@@ -28,6 +28,8 @@ flowchart TD
 - **Names and emails must be whole** (case doesn't matter): Huron has no "starts with" or "contains".
 - **What can't be combined is grayed out.** Give a unit by its code or its name, not both; "Also units below the unit"
   needs a unit. Clear a field to get the other back.
+- **A list shows 10 people at a time.** "Look up" shows one of them above the list, and "Back to the list" returns to
+  their row. A lookup can take a few seconds; Cancel stops waiting for it.
 - **Narrowing the list only filters what came back.** It can't find anyone the search didn't. Past 2,000 people,
   narrow the search itself.
 - **A person type alone, or nothing at all, is refused:** it would match most of BU. "Employee" misses the few people
