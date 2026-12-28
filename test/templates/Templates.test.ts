@@ -1,6 +1,7 @@
 import * as fs from 'fs';
 import { CONSTANTS_PATH, generate } from '../../scripts/BuildTemplates';
 import { compact } from '../../src/templates/Compact';
+import { SEARCH_PARAMETERS } from '../../src/search/SearchRequest';
 import { TemplateService } from '../../src/templates/TemplateService';
 
 describe('the templates', () => {
@@ -17,6 +18,15 @@ describe('the templates', () => {
     const page = new TemplateService(false).renderPage({ tabs: [], switcher: [] }, { note: '</script><script>alert(1)</script>' });
     expect(page).not.toContain('</script><script>alert(1)');
     expect(page).toContain('\\u003c/script>');
+  });
+
+  it('have words for every search parameter on the form whose name isn\'t a word, for the refusals that name it', () => {
+    const form = fs.readFileSync('templates/page.mustache', 'utf8').split('<form id="search"')[1].split('</form>')[0];
+    const onForm = SEARCH_PARAMETERS.filter(name => form.includes(`name="${name}"`));
+    const names = fs.readFileSync('templates/page.js', 'utf8').split('var FIELD_NAMES = {')[1].split('};')[0];
+    const worded = [...names.matchAll(/(\w+): '/g)].map(match => match[1]);
+    expect(onForm).toContain('includeSubUnits');
+    expect(worded.sort()).toEqual(onForm.filter(name => /[A-Z]/.test(name)).sort());
   });
 
   it('drop only whole-line comments: a // inside a string stays', () => {

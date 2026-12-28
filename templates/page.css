@@ -64,6 +64,10 @@ input:not([type="checkbox"]), select { box-sizing: border-box; height: 2.25rem; 
 input:not([type="checkbox"]):hover, select:hover { border-color: var(--ink); }
 input:not([type="checkbox"]):focus, select:focus { outline: 2px solid var(--ink); outline-offset: 0; border-color: var(--ink); }
 input::placeholder { color: #77706b; opacity: 1; }
+/* A control that can't be combined with what is filled in (page.js): grayed, with its label */
+input:not([type="checkbox"]):disabled, input:not([type="checkbox"]):disabled:hover { background: var(--line-soft); border-color: var(--line); }
+input:disabled { cursor: not-allowed; }
+.fields label:has(:disabled), label.inline:has(:disabled) { opacity: .55; cursor: not-allowed; }
 select:not([multiple]) { appearance: none; padding-right: 2rem; background: var(--panel) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235c5652' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right .6rem center / 1.1rem; }
 select[multiple] { height: auto; padding: .25rem; }
 select[multiple] option { padding: .15rem .4rem; border-radius: 4px; }
@@ -71,6 +75,7 @@ select[multiple] option { padding: .15rem .4rem; border-radius: 4px; }
 .fields label { display: flex; flex-direction: column; gap: .25rem; font-size: .875rem; font-weight: 600; }
 .fields .hint { font-weight: 400; }
 .fields input, .fields select { width: 100%; font-weight: 400; }
+.card p.group-heading { margin: 0 0 .6rem; padding-top: .7rem; border-top: 1px solid var(--line-soft); font-size: .875rem; color: var(--muted); }
 label.inline { display: block; font-size: .9rem; margin-bottom: .25rem; }
 input[type="checkbox"] { width: 1rem; height: 1rem; margin: 0 .35rem 0 0; vertical-align: -.15rem; }
 form#search .buttons { margin-top: 1rem; }

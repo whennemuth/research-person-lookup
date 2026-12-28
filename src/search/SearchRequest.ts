@@ -1,6 +1,7 @@
 /**
  * The search's parameters: what a caller may send (a JSON body), checked and normalized into SearchCriteria.
- * Error messages name the parameter, never the value given.
+ * Error messages name the parameter, never the value given. The page shows them with its own labels in place of the
+ * parameters' names (inFormWords() in templates/page.js), and grays out the combinations refused here that it can.
  */
 import { PERSON_TYPES, PersonType, isPersonType } from './PersonType';
 import { invalid } from './SearchError';
@@ -118,7 +119,7 @@ export const parseSearchRequest = (body: unknown): SearchCriteria => {
   }
   const buid = (sourceIdentifier ?? personid)?.toUpperCase();
   if (buid && !BUID.test(buid)) {
-    throw invalid('sourceIdentifier (personid) must be a BUID: U and eight digits');
+    throw invalid('sourceIdentifier (personid) must be U and eight digits');
   }
 
   const email = text(request, 'email', MAX_EMAIL_LENGTH);
@@ -166,7 +167,7 @@ export const parseSearchRequest = (body: unknown): SearchCriteria => {
   }
   if (!criteria.sourceIdentifier && !narrowsHuronSearch(criteria)) {
     throw invalid(criteria.personType
-      ? 'personType alone would match most of BU: add another parameter'
+      ? 'personType alone would match most of BU: search by something else too'
       : 'Give at least one of sourceIdentifier, email, firstName, lastName, orgId, orgName or roles');
   }
   return criteria;

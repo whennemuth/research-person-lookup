@@ -53,6 +53,10 @@
         <div class="fields">
           <label>BUID <input name="sourceIdentifier" placeholder="U12345678" maxlength="9">
             <span class="hint">Asks the BU source first, then Huron</span></label>
+        </div>
+        <!-- With a BUID typed, the fields below are only a fallback: page.js says so in this heading -->
+        <p class="group-heading" id="other-fields">Or search by</p>
+        <div class="fields" role="group" aria-labelledby="other-fields">
           <label>Email <input name="email" type="email" placeholder="whole address, e.g. lola@bu.edu" maxlength="254"></label>
           <label>First name <input name="firstName" placeholder="whole name, e.g. Lola" maxlength="100"></label>
           <label>Last name <input name="lastName" placeholder="whole name, e.g. Smith" maxlength="100"></label>

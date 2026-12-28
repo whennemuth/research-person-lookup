@@ -213,13 +213,13 @@ export class SearchService {
     if ('id' in org) {
       const entry = orgs.byId(org.id);
       if (!entry) {
-        throw new SearchError(400, 'UNKNOWN_ORG', 'orgId is not a unit in the org table');
+        throw new SearchError(400, 'UNKNOWN_ORG', 'orgId is not a known unit');
       }
       return entry;
     }
     const entries = orgs.byName(org.name);
     if (!entries.length) {
-      throw new SearchError(400, 'UNKNOWN_ORG', 'orgName is not a unit in the org table (give the whole name)');
+      throw new SearchError(400, 'UNKNOWN_ORG', 'orgName is not a known unit (give the whole name)');
     }
     if (entries.length > 1) {
       throw new SearchError(400, 'AMBIGUOUS_ORG',

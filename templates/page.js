@@ -342,6 +342,12 @@
     var fullRecord = document.getElementById('full-record');
     var rolesSelect = form.elements.roles;
     var TEXT_FIELDS = ['sourceIdentifier', 'email', 'firstName', 'lastName', 'orgId', 'orgName'];
+    /* What the form calls the parameters a refusal names (the others read as they are: email, roles) */
+    var FIELD_NAMES = {
+      sourceIdentifier: 'BUID', firstName: 'first name', lastName: 'last name', orgId: 'unit code', orgName: 'unit name',
+      personType: 'person type', includeSubUnits: '“Also units below the unit”',
+      includeInactive: '“Include people Huron marks inactive”'
+    };
     var SHOWN = 200;
     var found = [];
     var run = 0;
@@ -369,11 +375,41 @@
       say(status, 'Could not read the units and roles: ' + error.message, 'bad');
     });
 
-    /* The form's parameters, as the search and the API take them */
+    function filled(name) {
+      return Boolean(form.elements[name].value.trim());
+    }
+
+    /*
+     * Gray out what can't be combined with what is filled in, as the search would refuse it (parseSearchRequest() in
+     * src/search/SearchRequest.ts): a unit's code or its name, not both, and the units below only with a unit. A BUID
+     * grays out nothing: the other fields are used if it isn't found, which their heading says.
+     */
+    function fitControls() {
+      var byCode = filled('orgId');
+      var byName = !byCode && filled('orgName');
+      var subUnits = form.elements.includeSubUnits;
+      form.elements.orgName.disabled = byCode;
+      form.elements.orgId.disabled = byName;
+      subUnits.disabled = !byCode && !byName;
+      if (subUnits.disabled) {
+        subUnits.checked = false;
+      }
+      document.getElementById('other-fields').textContent = filled('sourceIdentifier') ? 'If the BUID isn\'t found, search by' : 'Or search by';
+    }
+
+    /* A refusal in the form's words: the API's messages name its parameters */
+    function inFormWords(message) {
+      var words = message.replace(' (personid)', '').replace(/\b[a-z]+[A-Z][A-Za-z]*\b/g, function (name) {
+        return FIELD_NAMES[name] || name;
+      });
+      return words.charAt(0).toUpperCase() + words.slice(1);
+    }
+
+    /* The form's parameters, as the search and the API take them (a grayed-out field is left out) */
     function parameters() {
       var given = {};
       TEXT_FIELDS.forEach(function (name) {
-        var value = form.elements[name].value.trim();
+        var value = form.elements[name].disabled ? '' : form.elements[name].value.trim();
         if (value) {
           given[name] = value;
         }
@@ -500,7 +536,7 @@
           personSection.scrollIntoView({ behavior: 'smooth' });
         }
       } catch (error) {
-        say(status, error.message, 'bad');
+        say(status, inFormWords(error.message), 'bad');
       }
     }
 
@@ -556,7 +592,7 @@
         if (mine === run) {
           progress.hidden = true;
           stop.hidden = true;
-          say(status, error.message, 'bad');
+          say(status, inFormWords(error.message), 'bad');
           showPeople();
         }
       } finally {
@@ -566,8 +602,13 @@
       }
     }
 
-    form.addEventListener('input', showRequest);
-    form.addEventListener('change', showRequest);
+    function formChanged() {
+      fitControls();
+      showRequest();
+    }
+
+    form.addEventListener('input', formChanged);
+    form.addEventListener('change', formChanged);
     form.addEventListener('submit', function (event) {
       event.preventDefault();
       var given = parameters();
@@ -586,9 +627,9 @@
       form.reset();
       clearResults();
       stop.hidden = true;
-      showRequest();
+      formChanged();
     });
-    showRequest();
+    formChanged();
   }
 
   /* The audit trail, newest first, a page at a time, filtered by person or event */

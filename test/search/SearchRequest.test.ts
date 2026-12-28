@@ -26,7 +26,7 @@ describe('search parameters', () => {
 
   it('refuses unknown parameters and malformed values, naming the parameter but never the value', () => {
     refused({ lastname: 'Bunny' }, /Unknown parameter\(s\): lastname/);
-    refused({ sourceIdentifier: 'B12345678' }, /must be a BUID/);
+    refused({ sourceIdentifier: 'B12345678' }, /sourceIdentifier.* must be U and eight digits/);
     refused({ sourceIdentifier: 'U90000001', personid: 'U90000002' }, /same parameter/);
     refused({ email: 'bugs at acme' }, /whole email address/);
     refused({ lastName: 7 }, /lastName must be a string/);
