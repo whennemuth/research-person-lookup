@@ -217,12 +217,14 @@ const contact = async (): Promise<string> => {
 
 const page = async (access: Access): Promise<string> => {
   const { principal, roles } = access;
+  // The page opens on the first tab. The service is mainly for programs, so that is the API, and Search, its showcase, is
+  // last.
   const tabs = [
-    access.may('people:search') && { id: 'showcase', label: 'Search' },
     access.may('people:search') && { id: 'api', label: 'API' },
     access.may('tokens:own') && { id: 'tokens', label: 'API tokens' },
     access.may('access:admin') && { id: 'admin', label: 'Administration' },
-    roles.length > 0 && { id: 'role', label: 'Your role' }
+    roles.length > 0 && { id: 'role', label: 'Your role' },
+    access.may('people:search') && { id: 'showcase', label: 'Search' }
   ].filter(Boolean);
   const templates = ServiceProvider.getTemplates();
   const guides = roles.length ? guidesFor(roles, templates.guides()) : [];
