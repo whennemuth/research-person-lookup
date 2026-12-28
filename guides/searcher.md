@@ -23,7 +23,8 @@ flowchart TD
 ```
 
 - **Give a BUID when you have one.** Only a BUID search reaches the BU source; every other search asks Huron, so it
-  finds only people who are in Huron. Anything else you fill in is used only if the BUID isn't found.
+  finds only people who are in Huron. Anything else you fill in is used only if the BUID isn't found, and a notice
+  above the results says so.
 - **Names and emails must be whole** (case doesn't matter): Huron has no "starts with" or "contains".
 - **What can't be combined is grayed out.** Give a unit by its code or its name, not both; "Also units below the unit"
   needs a unit. Clear a field to get the other back.

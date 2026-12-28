@@ -540,6 +540,17 @@
       }
     }
 
+    /*
+     * Whether a BUID was given but not found, so the search fell back to the other fields: then no one it found has
+     * that BUID. A person from the BU source was found by it.
+     */
+    function fellBack(given, people) {
+      var buid = (given.sourceIdentifier || '').toUpperCase();
+      return Boolean(buid && people.length) && people.every(function (person) {
+        return String(person.sourceIdentifier || '').toUpperCase() !== buid;
+      });
+    }
+
     /* Phase 1: the first page, then each next one, until the last, the ceiling or Stop */
     async function search(given) {
       var mine = ++run;
@@ -554,7 +565,11 @@
           return;
         }
         if (answer.display) {
-          say(status, '');
+          if (answer.source !== 'cdm' && fellBack(given, [answer.display])) {
+            say(status, 'That BUID wasn\'t found. This person matches the other fields.', 'warn');
+          } else {
+            say(status, '');
+          }
           showPerson(answer);
           return;
         }
@@ -580,12 +595,13 @@
         }
         progress.hidden = true;
         stop.hidden = true;
+        var notice = fellBack(given, found) ? 'That BUID wasn\'t found. These people match the other fields. ' : '';
         if (answer.truncated) {
-          say(status, 'Too many matches: the first ' + found.length + ' are listed. Narrow the search to see the rest.', 'warn');
+          say(status, notice + 'Too many matches: the first ' + found.length + ' are listed. Narrow the search to see the rest.', 'warn');
         } else if (stopped && answer.cursor) {
-          say(status, 'Stopped after ' + found.length + '.');
+          say(status, notice + 'Stopped after ' + found.length + '.', notice && 'warn');
         } else {
-          say(status, found.length ? '' : 'No one matches.');
+          say(status, found.length ? notice.trim() : 'No one matches.', notice && 'warn');
         }
         showPeople();
       } catch (error) {
