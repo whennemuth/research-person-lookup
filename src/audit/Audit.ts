@@ -5,14 +5,24 @@
  * replaced by a keyed hash (HMAC-SHA-256, the key in the service's secret): the same value always masks the same, so
  * repeated searches for one person can be counted and spotted, but the value can't be read back without the key. Units,
  * roles, person type and flags are kept as given; a cursor only as `(given)`, since it holds a hash of the search.
- * An unknown parameter is kept by name only, its value never.
+ * An unknown parameter is kept by name only, its value never. Which parameters there are, and which identify a person,
+ * is for the version of the API that takes them to say (AuditedParameters).
  */
 import { createHmac } from 'crypto';
-import { SEARCH_PARAMETERS } from '../search/SearchRequest';
 import { AuditEntry, AuditStore, AuditValue } from './AuditStore';
 
-/** The parameters whose values identify a person: recorded masked */
-export const MASKED_PARAMETERS = ['sourceIdentifier', 'personid', 'email', 'firstName', 'lastName'];
+/**
+ * What identifies a person. A mask is made with this name, not the parameter's, so masks of one person match whatever a
+ * version of the API calls the parameter. Never rename one: the masks already in the trail could no longer be compared.
+ */
+export type MaskedFact = 'sourceIdentifier' | 'email' | 'firstName' | 'lastName';
+
+/** What is kept of a parameter: its value, only that it was given, or its value masked, as it identifies a person */
+export type Audited = 'keep' | 'given' | { mask: MaskedFact };
+
+/** What is kept of each parameter of a request */
+export type AuditedParameters<Request> = { [name in keyof Request]-?: Audited };
+
 export const MASK_PREFIX = 'hmac:';
 
 /** The longest text kept for a parameter, a detail or a target */
@@ -34,17 +44,18 @@ export class AuditMasker {
    * The value's mask, after the same normalization the search gives it (trimmed, case folded), so "Smith" and
    * " smith" mask the same: a BUID in upper case, everything else in lower
    */
-  mask(name: string, value: string): string {
+  mask(fact: MaskedFact, value: string): string {
     const normalized = value.trim().replace(/\s+/g, ' ');
-    const folded = name === 'sourceIdentifier' || name === 'personid' ? normalized.toUpperCase() : normalized.toLowerCase();
-    // The parameter's name is hashed too, so a first name and a last name of the same spelling mask apart
-    const field = name === 'personid' ? 'sourceIdentifier' : name;
-    return MASK_PREFIX + createHmac('sha256', this.key).update(`${field}\u0000${folded}`).digest('base64url').slice(0, 22);
+    const folded = fact === 'sourceIdentifier' ? normalized.toUpperCase() : normalized.toLowerCase();
+    // What it is, is hashed too, so a first name and a last name of the same spelling mask apart
+    return MASK_PREFIX + createHmac('sha256', this.key).update(`${fact}\u0000${folded}`).digest('base64url').slice(0, 22);
   }
 }
 
 /** A search body's parameters as the audit keeps them: identifying values masked, the rest as given and clipped */
-export const auditedParameters = (body: unknown, masker: AuditMasker): Record<string, AuditValue> | undefined => {
+export const auditedParameters = (
+  body: unknown, audited: Record<string, Audited>, masker: AuditMasker
+): Record<string, AuditValue> | undefined => {
   if (!body || typeof body !== 'object' || Array.isArray(body)) {
     return undefined;
   }
@@ -53,11 +64,12 @@ export const auditedParameters = (body: unknown, masker: AuditMasker): Record<st
     if (value === undefined || value === null) {
       continue;
     }
-    if (!SEARCH_PARAMETERS.includes(name as any)) {
+    const kept = Object.hasOwn(audited, name) ? audited[name] : undefined;
+    if (!kept) {
       parameters[clip(name)] = '(unknown parameter)';
-    } else if (MASKED_PARAMETERS.includes(name)) {
-      parameters[name] = typeof value === 'string' ? masker.mask(name, value) : '(not a string)';
-    } else if (name === 'cursor') {
+    } else if (typeof kept === 'object') {
+      parameters[name] = typeof value === 'string' ? masker.mask(kept.mask, value) : '(not a string)';
+    } else if (kept === 'given') {
       parameters[name] = '(given)';
     } else if (Array.isArray(value)) {
       parameters[name] = value.slice(0, MAX_ITEMS).map(item => clip(`${item}`));
@@ -68,25 +80,6 @@ export const auditedParameters = (body: unknown, masker: AuditMasker): Record<st
     }
   }
   return parameters;
-};
-
-/** How many people an answered search gave, from its response body */
-export const searchCounts = (statusCode: number, responseBody: string | undefined): Pick<AuditEntry, 'results' | 'total'> => {
-  if (statusCode !== 200 || !responseBody) {
-    return {};
-  }
-  try {
-    const answer = JSON.parse(responseBody);
-    if (answer?.display) {
-      return { results: 1 };
-    }
-    if (Array.isArray(answer?.people)) {
-      return { results: answer.people.length, ...(typeof answer.total === 'number' && { total: answer.total }) };
-    }
-  } catch {
-    // Not JSON: no counts
-  }
-  return {};
 };
 
 /** A refusal's or failure's error code, from its JSON body */

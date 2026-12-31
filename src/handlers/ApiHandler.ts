@@ -1,12 +1,12 @@
 /**
- * The API Lambda's handler: the token exchange and /api/v1/*, authenticated by API tokens and the JWTs exchanged for
- * them, never by the sign-in. Deployed on its own Function URL with no CloudFront; locally, behind the same port as
- * the UI (src/platform/local/LocalServer.ts), without the local sign-in. Server to server only: no CORS.
+ * The API Lambda's handler: the token exchange and every version's routes, authenticated by API tokens and the JWTs
+ * exchanged for them, never by the sign-in. Deployed on its own Function URL with no CloudFront; locally, behind the
+ * same port as the UI (src/platform/local/LocalServer.ts), without the local sign-in. Server to server only: no CORS.
  *
  * - `GET /api/v1/token/{userId}` with `Authorization: Bearer <API token>`: a JWT, as plain text (src/api/Exchange.ts);
- * - with `Authorization: Bearer <JWT>`, checked with the public key alone (no table read):
- *   - `POST /api/v1/people/search`: the search (whole records for roles granting person:full);
- *   - `GET /api/v1/orgs`, `GET /api/v1/roles`: the picklists, with an ETag.
+ * - with `Authorization: Bearer <JWT>`, checked with the public key alone (no table read): the routes of the versions
+ *   served (src/api/Versions.ts). What a route takes and answers is its version's; what is here is the same for every
+ *   version (src/api/README.md).
  * Every request a token makes, exchanges and calls alike, counts against its rate limit: over it gives 429 with
  * Retry-After. A revoked token's JWTs work until they expire (at most the JWT lifetime): the price of no table read
  * on each call.
@@ -17,22 +17,14 @@
 import { JwtRejected, verifyApiJwt } from '../api/ApiJwt';
 import { bearerOf, exchange } from '../api/Exchange';
 import { checkRate } from '../api/RateLimit';
-import { auditedParameters, errorCodeOf, record, searchCounts } from '../audit/Audit';
-import { Action, ROLES, actionsOf } from '../authorization/Roles';
+import { ROUTES, TOKEN_PATH } from '../api/Versions';
+import { errorCodeOf, record } from '../audit/Audit';
+import { ROLES, actionsOf } from '../authorization/Roles';
 import { LambdaFunctionUrlEvent, LambdaFunctionUrlResult } from '../platform/handlers/LambdaTypes';
 import { isRunningInLambda } from '../platform/Utils';
 import { API_URL, ServiceProvider } from '../services/ServiceProvider';
 import { TEXT_HEADERS } from './ResponseHeaders';
-import { bodyOf, describe, headerOf, json, picklistResponse, searchResponse } from './Responses';
-
-export const TOKEN_PATH = /^\/api\/v1\/token\/([^/]+)$/;
-
-/** The routes a JWT opens, by path and method, with the action each needs. Each is described in src/api/OpenApi.ts too */
-export const ROUTES: { [path: string]: { [method: string]: Action } } = {
-  '/api/v1/people/search': { POST: 'people:search' },
-  '/api/v1/orgs': { GET: 'lists:read' },
-  '/api/v1/roles': { GET: 'lists:read' }
-};
+import { describe, headerOf, json } from './Responses';
 
 const unauthorized = (error: string, message: string): LambdaFunctionUrlResult =>
   json(401, { error, message }, { 'WWW-Authenticate': 'Bearer' });
@@ -65,13 +57,13 @@ export const handler = async (event: LambdaFunctionUrlEvent): Promise<LambdaFunc
       }
       return await exchangeResponse(event, tokenPath[1]);
     }
-    const route = ROUTES[path];
-    if (!route) {
+    const methods = ROUTES[path];
+    if (!methods) {
       return json(404, { error: 'NOT_FOUND', message: `No route ${method} ${path}` });
     }
-    const action = route[method] ?? (method === 'HEAD' ? route.GET : undefined);
-    if (!action) {
-      return json(405, { error: 'METHOD_NOT_ALLOWED', message: 'Method not allowed' }, { Allow: Object.keys(route).join(', ') });
+    const route = methods[method] ?? (method === 'HEAD' ? methods.GET : undefined);
+    if (!route) {
+      return json(405, { error: 'METHOD_NOT_ALLOWED', message: 'Method not allowed' }, { Allow: Object.keys(methods).join(', ') });
     }
 
     const settings = ServiceProvider.getApiSettings();
@@ -94,21 +86,15 @@ export const handler = async (event: LambdaFunctionUrlEvent): Promise<LambdaFunc
     }
     const known = ROLES.map(role => role.name);
     const actions = actionsOf(claims.roles.filter(role => known.includes(role)));
-    const isSearch = path === '/api/v1/people/search';
+    const { action } = route;
     const response = actions.includes(action)
-      ? isSearch ? await searchResponse(event, actions.includes('person:full')) : await picklistResponse(event, path === '/api/v1/orgs' ? 'orgs' : 'roles')
+      ? await route.answer(event, { fullRecords: actions.includes('person:full') })
       : json(403, { error: 'FORBIDDEN', action, message: `The token's roles (${claims.roles.join(', ') || 'none'}) don't grant ${action}` });
-    if (isSearch) {
+    if (route.audit) {
       const status = response.statusCode;
-      let body: unknown;
-      try {
-        body = JSON.parse(bodyOf(event) || '');
-      } catch {
-        body = undefined;
-      }
       await record(ServiceProvider.getAuditStore(), {
         event: 'search', via: 'api', actor: claims.sub, tokenId: claims.tid, status,
-        parameters: auditedParameters(body, ServiceProvider.getAuditMasker()), ...searchCounts(status, response.body),
+        ...route.audit(event, response, ServiceProvider.getAuditMasker()),
         ...(status >= 300 && { detail: errorCodeOf(response.body) })
       });
     }

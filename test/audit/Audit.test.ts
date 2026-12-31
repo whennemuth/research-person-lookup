@@ -1,8 +1,14 @@
 import { PutCommand, QueryCommand } from '@aws-sdk/lib-dynamodb';
-import { AuditMasker, auditedParameters, errorCodeOf, outcomeOf, record, searchCounts } from '../../src/audit/Audit';
+import { Audited, AuditMasker, auditedParameters, errorCodeOf, outcomeOf, record } from '../../src/audit/Audit';
 import { AUDIT_RETENTION_DAYS, AuditError, DynamoDbAuditStore, InMemoryAuditStore } from '../../src/audit/AuditStore';
 
 const masker = new AuditMasker('a key of at least sixteen characters');
+
+/** What is kept of each parameter of a made-up request */
+const audited: Record<string, Audited> = {
+  person: { mask: 'sourceIdentifier' }, email: { mask: 'email' }, firstName: { mask: 'firstName' }, lastName: { mask: 'lastName' },
+  unit: 'keep', roles: 'keep', below: 'keep', size: 'keep', cursor: 'given'
+};
 
 describe('the audit\'s masking', () => {
   it('masks a value the same however it is typed, apart by parameter, and differently under another key', () => {
@@ -10,34 +16,29 @@ describe('the audit\'s masking', () => {
     expect(smith).toMatch(/^hmac:[A-Za-z0-9_-]{22}$/);
     expect(masker.mask('lastName', '  SMITH ')).toBe(smith);
     expect(masker.mask('firstName', 'Smith')).not.toBe(smith);
-    expect(masker.mask('personid', 'u12345678')).toBe(masker.mask('sourceIdentifier', 'U12345678'));
+    expect(masker.mask('sourceIdentifier', ' u12345678 ')).toBe(masker.mask('sourceIdentifier', 'U12345678'));
     expect(new AuditMasker('another key of sixteen characters').mask('lastName', 'Smith')).not.toBe(smith);
     expect(() => new AuditMasker('short')).toThrow(/at least 16/);
   });
 
   it('keeps units, roles, types and flags as given; identifying values masked; unknown ones by name; a cursor as given', () => {
     const kept = auditedParameters({
-      sourceIdentifier: 'U12345678', email: 'lola@bu.edu', firstName: 'Lola', lastName: 'Bunny', personid: 7,
-      orgName: 'Acme University', orgId: '10000001', roles: ['Principal Investigator'], personType: 'student',
-      includeSubUnits: true, pageSize: 50, cursor: 'abc', alias: 'Lola B', ignored: null
-    }, masker)!;
+      person: 'U12345678', email: 'lola@bu.edu', firstName: 'Lola', lastName: 7, unit: 'Acme University',
+      roles: ['Principal Investigator'], below: true, size: 50, cursor: 'abc', alias: 'Lola B', constructor: 'Lola B', ignored: null
+    }, audited, masker)!;
     expect(kept).toEqual({
-      sourceIdentifier: expect.stringMatching(/^hmac:/), email: expect.stringMatching(/^hmac:/),
-      firstName: expect.stringMatching(/^hmac:/), lastName: expect.stringMatching(/^hmac:/), personid: '(not a string)',
-      orgName: 'Acme University', orgId: '10000001', roles: ['Principal Investigator'], personType: 'student',
-      includeSubUnits: true, pageSize: 50, cursor: '(given)', alias: '(unknown parameter)'
+      person: masker.mask('sourceIdentifier', 'U12345678'), email: masker.mask('email', 'lola@bu.edu'),
+      firstName: masker.mask('firstName', 'Lola'), lastName: '(not a string)', unit: 'Acme University',
+      roles: ['Principal Investigator'], below: true, size: 50, cursor: '(given)',
+      alias: '(unknown parameter)', constructor: '(unknown parameter)'
     });
-    expect(JSON.stringify(kept)).not.toMatch(/U12345678|lola|Lola|Bunny/);
-    expect(auditedParameters('lastName=Bunny', masker)).toBeUndefined();
-    expect(auditedParameters([1], masker)).toBeUndefined();
-    expect((auditedParameters({ orgName: 'x'.repeat(500) }, masker)!.orgName as string).length).toBe(200);
+    expect(JSON.stringify(kept)).not.toMatch(/U12345678|lola|Lola/);
+    expect(auditedParameters('lastName=Bunny', audited, masker)).toBeUndefined();
+    expect(auditedParameters([1], audited, masker)).toBeUndefined();
+    expect((auditedParameters({ unit: 'x'.repeat(500) }, audited, masker)!.unit as string).length).toBe(200);
   });
 
-  it('counts a search\'s people from its answer, and reads a refusal\'s code', () => {
-    expect(searchCounts(200, JSON.stringify({ display: {}, source: 'cdm' }))).toEqual({ results: 1 });
-    expect(searchCounts(200, JSON.stringify({ people: [{}, {}], total: 9, truncated: false }))).toEqual({ results: 2, total: 9 });
-    expect(searchCounts(200, JSON.stringify({ people: [] }))).toEqual({ results: 0 });
-    expect(searchCounts(400, JSON.stringify({ error: 'INVALID_SEARCH' }))).toEqual({});
+  it('reads a refusal\'s code, and tells an outcome from a status', () => {
     expect(errorCodeOf(JSON.stringify({ error: 'TOO_BROAD', message: 'x' }))).toBe('TOO_BROAD');
     expect(errorCodeOf('<html>')).toBeUndefined();
     expect([200, 201, 304, 400, 429, 500].map(outcomeOf)).toEqual(['SUCCEEDED', 'SUCCEEDED', 'SUCCEEDED', 'REFUSED', 'REFUSED', 'FAILED']);

@@ -174,7 +174,9 @@ npx tsx src/lists/Refresh.ts
 
 ## The search
 
-`src/search/` decides which system to ask and how, with no Lambda or HTTP in it; both handlers call it.
+`src/search/` decides which system to ask and how, with no Lambda or HTTP in it, and nothing of the API's
+versions. The page and the API both reach it through version 1 of the API (`src/api/v1/PeopleSearch.ts`), which checks
+the request and words the answer.
 
 - **A BUID** goes to CDM first (a found person is answered as the sync would map them, through integration-huron-
   person's `DataMapper`), then to Huron by `sourceIdentifier`, then, if other parameters narrow it, rule 2.
@@ -190,7 +192,7 @@ npx tsx src/lists/Refresh.ts
 To try a search without the server (counts only, unless `LOOKUP_SEARCH_SHOW_PEOPLE=true`):
 
 ```bash
-LOOKUP_SEARCH_REQUEST='{"lastName":"Bunny"}' npx tsx src/search/live/LiveSearch.ts
+LOOKUP_SEARCH_REQUEST='{"lastName":"Bunny"}' npx tsx src/api/v1/PeopleSearchHarness.ts
 ```
 
 See `example-env.md` for its settings, live sources included.
@@ -322,8 +324,10 @@ flowchart LR
   api -- w --> audit
 ```
 
-Programs call the API (`src/handlers/ApiHandler.ts`) with a JWT, which they get by exchanging an API token. Tokens
-are issued on the API tokens tab (`src/handlers/TokenRoutes.ts`), by anyone whose role grants `tokens:own`:
+Programs call the API (`src/handlers/ApiHandler.ts`) with a JWT, which they get by exchanging an API token. What a
+version of the API takes and answers is in its own folder (`src/api/v1/`): [src/api/README.md](src/api/README.md)
+explains how the API is versioned and where a change goes. Tokens are issued on the API tokens tab
+(`src/handlers/TokenRoutes.ts`), by anyone whose role grants `tokens:own`:
 
 - **A token** is `rpl_<tokenId>_<secret>` (`src/api/ApiTokens.ts`). It is shown once, when issued: the tokens table
   keeps only a SHA-256 hash of the secret. It has a label, and an optional expiry date (the end of that day, UTC).
@@ -358,19 +362,19 @@ curl -H "Authorization: Bearer <JWT>" -H "Content-Type: application/json" \
 | `RATE_LIMIT_PER_MINUTE` | Requests per token per minute (default 60) |
 | `TOKENS_TABLE`, `RATE_TABLE` | The tokens table (with its `owner-index`) and the rate table (TTL on `expiresAt`), deployed |
 
-**The specification** (`src/api/OpenApi.ts`) is an OpenAPI 3.0 document of the routes, parameters, answers and errors.
-The page's API tab shows it to every role with Swagger UI, loaded from jsDelivr when the tab is first shown, and offers
+**The specification** (`src/api/v1/OpenApi.ts`) is an OpenAPI 3.0 document of the routes, parameters, answers and
+errors. The page's API tab shows it to every role with Swagger UI, loaded from jsDelivr when the tab is first shown, and offers
 it for download (`GET /api/openapi.json`). It is read only: with no CORS, a browser page can't call the API. It is
 written in code so that it can't drift far from the API: its limits are the code's constants and its fields and most
-error codes are keyed by the code's types, so a mismatch fails the build, and tests compare its routes with the
-handler's, its search parameters with what the search accepts, and its answers with real ones. To add a route, add it to
-`ROUTES` in `src/handlers/ApiHandler.ts` and to the document's `paths`.
+error codes are keyed by the code's types, so a mismatch fails the build, and tests compare its routes with those
+served, its search parameters with what the search accepts, and its answers with real ones. To add a route, add it to
+`src/api/v1/V1.ts` and to the document's `paths`.
 
 **Two tests guard version 1's clients** (`test/api/v1/`). `Contract.test.ts` sends the API about 100 requests on the
 sample data and compares each whole answer with the one saved in `ContractAnswers.json`, so a change in who is found
 fails it as surely as a renamed field. `Released.test.ts` fails when the specification differs from the last one released
 (`ReleasedOpenApi.json`) and `DOCUMENT_VERSION` wasn't raised. Each says in its first comment when and how to save its
-file again.
+file again. `test/api/Boundaries.test.ts` keeps what the versions share from importing a version's code.
 
 [docs/API.md](docs/API.md) is the guide for client developers: getting access, how a search works and its limits.
 
@@ -434,13 +438,15 @@ address in a label into an "Unsupported markdown: link": keep addresses out of d
 |---|---|
 | `bin/`, `context/` | The CDK app; the landscape contexts and their type (`IContext.ts`, over shibboleth-sp-at-edge's) |
 | `lib/` | The stack (`PersonLookupStack.ts`), the sign-in (`SignIn.ts`), where resources show in the CloudFormation console's tree (`ConsoleTree.ts`), the synth-time secret checks, resource names, the stack name and the tagging |
-| `src/api/` | API tokens and their table, the JWTs, the exchange, the rate limit, the API's specification (`OpenApi.ts`) |
+| `src/api/` | What every version of the API shares: API tokens and their table, the JWTs, the exchange, the rate limit, and the versions served (`Versions.ts`); [how versions work](src/api/README.md) |
+| `src/api/v1/` | Version 1: its routes, the search's parameters and answers, the picklists, the errors, the specification (`OpenApi.ts`), and a harness that runs one search |
+| `src/api/v2/` | No code: a note on where a version 2 would go |
 | `src/audit/` | The audit trail: its store, the masking, what each request records |
 | `src/authorization/` | The roles and actions, the gate, the access table |
-| `src/handlers/` | The UI, API and refresh Lambda handlers, the administration and token routes, and the responses they share |
+| `src/handlers/` | The UI, API and refresh Lambda handlers, the administration and token routes, and how requests are read and responses written |
 | `src/platform/` | Pieces copied from pi-status (themselves mostly from the fargate dashboard), each naming its source in its first comment: claims verification, the principal, authentication, Lambda event types, the local server |
 | `src/lists/` | The org and role tables (in memory and DynamoDB) and their refresh |
-| `src/search/` | The search core: parameters, rules, Huron's filter syntax, responses; `live/` asks the real CDM and Huron |
+| `src/search/` | The search core, which knows nothing of the API's versions: rules, Huron's filter syntax, cursors, records; `live/` asks the real CDM and Huron |
 | `src/services/` | `ServiceProvider`, the service's secret (and its harness), and in `offline/` the sample users, people, units and roles and the stand-in sources |
 | `src/templates/` | The template service, the guides' Markdown conversion and which guides a person sees, and the constants `npm run build:templates` writes |
 | `templates/` | The page: its Mustache template, styles and script |

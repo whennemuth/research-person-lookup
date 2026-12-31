@@ -1,5 +1,6 @@
 /**
- * The search: which system to ask, how, and what to answer. No Lambda or HTTP here; both handlers call it.
+ * The search: which system to ask, how, and what was found. No Lambda or HTTP here, and nothing of the API's versions:
+ * each version makes the criteria from its request, sets the options, and words the result (src/api/README.md).
  *
  * Rules (the plan's "Search rules"):
  * 1. sourceIdentifier given: CDM by BUID; found, that person and stop (other parameters ignored). Not found, Huron by
@@ -18,12 +19,10 @@ import { Condition, Group, INCLUDE_INACTIVE, PRIMARY_UNIT_ID, Query, UNIT_FIELDS
 import { Lists, OrgEntry, OrgIndex } from './Lists';
 import { titleConditions } from './PersonType';
 import { CdmDisplayMapper, Display, SLIM_FIELDS, Slim, displayFromHuron, slimFromHuron } from './Records';
-import { SearchCriteria, narrowsHuronSearch, parseSearchRequest } from './SearchRequest';
-import { SearchError } from './SearchError';
+import { SearchCriteria, narrowsHuronSearch } from './SearchCriteria';
+import { SearchProblem } from './SearchProblem';
 import { CdmRecord, CdmSource, HuronSource, SourceError } from './Sources';
 
-/** The most people a search serves, page after page: past it, narrow the search */
-export const SEARCH_CEILING = 2000;
 /** Sub-units go to Huron in `in` lists of this many ids (fewer when they are long: fitGroup()) */
 export const SUB_UNIT_BATCH = 50;
 /** The most Huron queries one search may take */
@@ -44,7 +43,7 @@ export type People = {
   total?: number;
   /** For the next page; absent on the last */
   cursor?: string;
-  /** More people match than the search will serve (SEARCH_CEILING): narrow it */
+  /** More people match than the search will serve (the ceiling option): narrow it */
   truncated: boolean;
 };
 
@@ -52,9 +51,15 @@ export type SearchResult = OnePerson | People;
 
 export const isOnePerson = (result: SearchResult): result is OnePerson => 'display' in result;
 
+/**
+ * How a search behaves where versions of the API, or callers, may differ. Each option is named for what it does, never
+ * for a version, and has no default: a new one doesn't compile until every version says what it wants.
+ */
 export type SearchOptions = {
   /** The caller may see a person's whole record (the person:full action) */
   fullRecords: boolean;
+  /** The most people a search serves, page after page */
+  ceiling: number;
 };
 
 export type SearchServiceParams = {
@@ -63,28 +68,25 @@ export type SearchServiceParams = {
   lists: Lists;
   cdmMapper: () => Promise<CdmDisplayMapper>;
   /** Overrides, for tests */
-  limits?: { ceiling?: number; urlBudget?: number };
+  limits?: { urlBudget?: number };
 };
 
 const NO_ONE: People = { people: [], total: 0, truncated: false };
 
 export class SearchService {
-  private readonly ceiling: number;
   private readonly urlBudget?: number;
 
   constructor(private readonly params: SearchServiceParams) {
-    this.ceiling = params.limits?.ceiling ?? SEARCH_CEILING;
     this.urlBudget = params.limits?.urlBudget;
   }
 
-  /** Search with a request body (unchecked), or throw a SearchError */
-  async search(body: unknown, options: SearchOptions): Promise<SearchResult> {
-    const criteria = parseSearchRequest(body);
+  /** Search, or throw a SearchProblem */
+  async search(criteria: SearchCriteria, options: SearchOptions): Promise<SearchResult> {
     if (criteria.sourceIdentifier && !criteria.cursor) {
       return this.byBuid(criteria, options);
     }
     if (!narrowsHuronSearch(criteria)) {
-      throw new SearchError(400, 'BAD_CURSOR', 'A search by sourceIdentifier alone has no next page');
+      throw new SearchProblem({ kind: criteria.sourceIdentifier ? 'noNextPage' : 'nothingToSearchBy' });
     }
     return this.huronSearch(criteria, options);
   }
@@ -143,8 +145,8 @@ export class SearchService {
       }
 
       const knownTotal = queries.length === 1 ? page.total : undefined;
-      let truncated = knownTotal !== undefined && knownTotal > this.ceiling;
-      if (next && served >= this.ceiling) {
+      let truncated = knownTotal !== undefined && knownTotal > options.ceiling;
+      if (next && served >= options.ceiling) {
         next = undefined;
         truncated = true;
       }
@@ -152,7 +154,7 @@ export class SearchService {
       const seen = new Set<string>();
       const people = page.people
         .filter(person => !person.hrn || (!seen.has(person.hrn) && seen.add(person.hrn)))
-        .slice(0, Math.max(0, this.ceiling - state.n))
+        .slice(0, Math.max(0, options.ceiling - state.n))
         .map(person => slimFromHuron(person, orgs));
       return {
         people,
@@ -185,7 +187,7 @@ export class SearchService {
     const groups = distribute(units, roles).map(group => [...group, ...common]);
     const queries = splitQuery(groups, this.urlBudget);
     if (queries.length > MAX_QUERIES) {
-      throw new SearchError(400, 'TOO_BROAD', 'The search would take too many Huron queries: name fewer roles, or a smaller unit');
+      throw new SearchProblem({ kind: 'tooManyQueries' });
     }
     return queries;
   }
@@ -213,17 +215,16 @@ export class SearchService {
     if ('id' in org) {
       const entry = orgs.byId(org.id);
       if (!entry) {
-        throw new SearchError(400, 'UNKNOWN_ORG', 'orgId is not a known unit');
+        throw new SearchProblem({ kind: 'unknownUnit', by: 'id' });
       }
       return entry;
     }
     const entries = orgs.byName(org.name);
     if (!entries.length) {
-      throw new SearchError(400, 'UNKNOWN_ORG', 'orgName is not a known unit (give the whole name)');
+      throw new SearchProblem({ kind: 'unknownUnit', by: 'name' });
     }
     if (entries.length > 1) {
-      throw new SearchError(400, 'AMBIGUOUS_ORG',
-        `orgName names ${entries.length} units: give orgId instead (${entries.map(entry => entry.id).join(', ')})`);
+      throw new SearchProblem({ kind: 'ambiguousUnit', ids: entries.map(entry => entry.id) });
     }
     return entries[0];
   }
@@ -236,7 +237,7 @@ export class SearchService {
     const resolved = roles.map(role => index.resolve(role));
     const unknown = resolved.filter(role => !role).length;
     if (unknown) {
-      throw new SearchError(400, 'UNKNOWN_ROLE', `${unknown} of the roles given ${unknown === 1 ? 'is' : 'are'} not in the role table`);
+      throw new SearchProblem({ kind: 'unknownRoles', count: unknown });
     }
     return [...new Set(resolved.map(role => role!.hrn))].map(hrn => [{ field: 'roles', op: 'eq', value: hrn }]);
   }
@@ -251,17 +252,16 @@ export class SearchService {
     return { source: 'huron', display: displayFromHuron(person, orgs), ...(options.fullRecords ? { person } : {}) };
   }
 
-  /** Ask a source; a failure becomes a 502 that names the source and its status, nothing more */
+  /** Ask a source; a failure becomes a problem that names the source and its status, nothing more */
   private async ask<T>(source: 'cdm' | 'huron', call: () => Promise<T>): Promise<T> {
     try {
       return await call();
     } catch (error) {
-      if (error instanceof SearchError) {
+      if (error instanceof SearchProblem) {
         throw error;
       }
-      const name = source === 'cdm' ? 'The BU CDM API' : 'Huron';
-      const status = error instanceof SourceError && error.status ? ` (HTTP ${error.status})` : '';
-      throw new SearchError(502, 'SOURCE_ERROR', `${name} did not answer the search${status}`);
+      const status = error instanceof SourceError && error.status ? { status: error.status } : {};
+      throw new SearchProblem({ kind: 'sourceFailed', source, ...status });
     }
   }
 }

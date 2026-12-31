@@ -9,7 +9,7 @@
  */
 import * as fs from 'fs';
 import * as path from 'path';
-import { openApiDocument } from '../../../src/api/OpenApi';
+import { openApiDocument } from '../../../src/api/v1/OpenApi';
 
 const RELEASED = path.join(__dirname, 'ReleasedOpenApi.json');
 

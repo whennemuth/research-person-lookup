@@ -391,8 +391,8 @@
     }
 
     /*
-     * Gray out what can't be combined with what is filled in, as the search would refuse it (parseSearchRequest() in
-     * src/search/SearchRequest.ts): a unit's code or its name, not both, and the units below only with a unit. A BUID
+     * Gray out what can't be combined with what is filled in, as the search would refuse it (parsePeopleSearchRequest() in
+     * src/api/v1/PeopleSearchRequest.ts): a unit's code or its name, not both, and the units below only with a unit. A BUID
      * grays out nothing: the other fields are used if it isn't found, which their heading says.
      */
     function fitControls() {

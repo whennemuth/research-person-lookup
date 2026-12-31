@@ -26,7 +26,8 @@ the checks are in [README.md](README.md); read the section you need. Workspace-w
 
   | A change to | Update |
   |---|---|
-  | The API's routes, parameters, answers, errors or limits | `src/api/OpenApi.ts` (its descriptions and examples too, and `DOCUMENT_VERSION`), `docs/API.md`, README "API tokens and the API" and its diagram, `guides/api-user.md` |
+  | The API's routes, parameters, answers, errors or limits | `src/api/v1/OpenApi.ts` (its descriptions and examples too, and `DOCUMENT_VERSION`), `docs/API.md`, README "API tokens and the API" and its diagram, `guides/api-user.md` |
+  | How the API is versioned, or what its versions share | `src/api/README.md` |
   | The page's tabs, buttons or `/api` routes | The guides that name them, README "Run it locally" and "Roles and routes" (diagram and tables), the help text in `templates/` |
   | Roles, or what one can do | `guides/` (the role's, those above it, `overview.md`), README "Roles and routes", the specification's descriptions |
   | How a search works | README ("Why use it", "The search"), `docs/API.md`, `guides/overview.md`, `guides/searcher.md`, the specification's descriptions |
@@ -35,6 +36,11 @@ the checks are in [README.md](README.md); read the section you need. Workspace-w
   | Files or directories | README "Layout", and header comments that name them |
 
   A guide or template change needs `npm run build`.
+- **A change clients of the API can see raises `DOCUMENT_VERSION`** (`src/api/v1/OpenApi.ts`) in the same change: patch
+  for a fix or better wording, minor for an addition clients can ignore, major for anything that can break one, which
+  includes finding different people for the same request. Say which part was raised and why, and **ask before a major**:
+  it means a new version, not an edit to v1. `package.json`'s version is separate, raised once per release. The table of
+  cases, and why versions are adapters over the core: [src/api/README.md](src/api/README.md).
 
 ## Gotchas
 
@@ -76,7 +82,8 @@ the checks are in [README.md](README.md); read the section you need. Workspace-w
   run `npm run build` after changing one. Their conventions are in [guides/CLAUDE.md](guides/CLAUDE.md). The page loads Mermaid and Swagger UI from jsDelivr; a Content-Security-Policy
   added later must allow both. Swagger UI's files carry integrity hashes in `page.js`: a new version needs new ones.
 - **Every `/api` route needs a mapping in `src/authorization/Gate.ts`**: an unmapped one is refused for everyone.
-  `/api/v1/*` is the API handler's and passes no gate: `src/handlers/ApiHandler.ts` maps its own routes to actions.
+  `/api/v1/*` is the API handler's and passes no gate: each version's routes name their own actions
+  (`src/api/v1/V1.ts`), and `src/handlers/ApiHandler.ts` checks them.
 - **Send JSON with `JSON_HEADERS`** (`src/handlers/ResponseHeaders.ts`), never a bare `application/json`: the Shibboleth
   construct's viewer-response function turns exactly that into `text/html`, so a browser opening the route would run
   markup in it. `test/LocalServer.test.ts` passes every GET route through that function.
@@ -84,12 +91,16 @@ the checks are in [README.md](README.md); read the section you need. Workspace-w
   `API_JWT_LIFETIME_MINUTES`); the exchange is where a token is checked.
 - **The exchange answers in Huron's shape** (`GET /api/v1/token/{userId}`, the JWT as plain text) so
   integration-huron-person's `AuthToken` works against it: a test drives `AuthToken` over HTTP, keep it passing.
-- **The audit masks what identifies a person** (`src/audit/Audit.ts`, `MASKED_PARAMETERS`): a new search parameter
-  that identifies someone must be added there, and an unknown one is kept by name only. Recording never fails a
+- **The audit masks what identifies a person** (`AUDITED` in `src/api/v1/PeopleSearch.ts`): a new search parameter
+  doesn't compile until it is given a rule there, `mask` if it identifies someone, and an unknown one is kept by name
+  only. Never rename a `MaskedFact` (`src/audit/Audit.ts`): it is hashed into the masks. Recording never fails a
   request. Audit tests check that no searched value reaches the trail: keep them.
-- **`src/api/OpenApi.ts` is the API's specification** (the page's API tab): change it with the API's routes, parameters,
-  answers or errors. The build and `test/api/OpenApi.test.ts` catch most drift, but not its prose. `docs/API.md` is the
-  client developers' guide: how to get access and how a search works, never the parameters or codes again.
+- **`src/api/v1/OpenApi.ts` is the API's specification** (the page's API tab): change it with the API's routes,
+  parameters, answers or errors. The build and `test/api/v1/OpenApi.test.ts` catch most drift, but not its prose.
+  `docs/API.md` is the client developers' guide: how to get access and how a search works, never the parameters or codes again.
+- **The search core never learns which version is asking** (`src/search/`): a version that must behave differently sets
+  a named option of `SearchOptions`, required so that every version states its choice. `test/api/Boundaries.test.ts`
+  fails on an import that crosses the lines.
 - **A failure in `test/api/v1/` means version 1's clients would see a difference**: don't save the answers again
   (`RECORD_CONTRACT`) to make it pass unless the change is meant and breaks no client, and tell the user what changed.
   `ReleasedOpenApi.json` is saved again (`RECORD_RELEASE`) only at a release.

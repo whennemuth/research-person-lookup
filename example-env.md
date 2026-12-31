@@ -13,7 +13,7 @@ The local server's settings are not here: they are in `scripts/LocalLaunch.env` 
 AWS_PROFILE=infnprd
 REGION=us-east-2
 
-# ---------- Use these for src/search/live/LiveSearch.ts ---------- #
+# ---------- Use these for src/api/v1/PeopleSearchHarness.ts ---------- #
 # sample (the sample people, no AWS) or live (a landscape's real CDM and Huron, read-only)
 LOOKUP_SEARCH_SOURCES=sample
 # The landscape live sources ask

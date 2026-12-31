@@ -5,11 +5,12 @@
  * (npm run dev).
  *
  * Deployed, the UI Lambda (behind CloudFront and the sign-in edge functions) and the API Lambda (its own Function URL,
- * token authentication) are two hosts. Here they share http://localhost:<PORT>/: /api/v1 and below go to the API
- * handler, everything else to the UI handler. Only UI requests pass through the request decorator (the local
+ * token authentication) are two hosts. Here they share http://localhost:<PORT>/: the paths under a version of
+ * the API (/api/v1) go to the API handler, everything else to the UI handler. Only UI requests pass through the request decorator (the local
  * sign-in), as only the UI sits behind the edge functions.
  */
 import express from 'express';
+import { API_PREFIXES } from '../../api/Versions';
 import { handler as apiHandler } from '../../handlers/ApiHandler';
 import { handler as uiHandler } from '../../handlers/UiHandler';
 import { LambdaFunctionUrlEvent, LambdaFunctionUrlResult } from '../handlers/LambdaTypes';
@@ -35,11 +36,9 @@ export interface LocalRequestDecorator {
 
 type Handler = (event: LambdaFunctionUrlEvent) => Promise<LambdaFunctionUrlResult>;
 
-/** The path prefix the API Lambda serves */
-export const API_PATH_PREFIX = '/api/v1';
-
 /** Whether a path is the API Lambda's (deployed, a request to the API's own host) */
-export const isApiPath = (path: string): boolean => path === API_PATH_PREFIX || path.startsWith(`${API_PATH_PREFIX}/`);
+export const isApiPath = (path: string): boolean =>
+  API_PREFIXES.some(prefix => path === prefix || path.startsWith(`${prefix}/`));
 
 let requestDecorator: LocalRequestDecorator | undefined;
 
@@ -126,7 +125,7 @@ export const startLocalServer = async (options: { requestDecorator?: LocalReques
   requestDecorator = options.requestDecorator;
   const port = process.env.PORT || 3000;
   const server = app.listen(port, () => {
-    console.log(`Research person lookup running locally at http://localhost:${port}/ (the API at http://localhost:${port}${API_PATH_PREFIX})`);
+    console.log(`Research person lookup running locally at http://localhost:${port}/ (the API at http://localhost:${port}${API_PREFIXES.join(', ')})`);
   });
   server.on('error', (error: NodeJS.ErrnoException) => {
     if (error.code === 'EADDRINUSE') {

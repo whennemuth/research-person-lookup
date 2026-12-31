@@ -9,20 +9,24 @@
  * - `GET /api/me`: who is asking, their roles and actions;
  * - `POST /api/search`: the showcase's search (people:search; whole records with person:full);
  * - `GET /api/orgs`, `GET /api/roles`: the picklists, with an ETag (lists:read);
- * - `GET /api/openapi.json`: the API's specification, for the API tab (people:search, src/api/OpenApi.ts);
+ * - `GET /api/openapi.json`: the API's specification, for the API tab (people:search, src/api/v1/OpenApi.ts);
  * - `/api/access[/{person}]`: who holds which roles (access:admin, src/handlers/AccessRoutes.ts);
  * - `/api/tokens[/{tokenId}]`: API tokens (tokens:own; tokens:all for others', src/handlers/TokenRoutes.ts);
  * - `GET /api/audit`: the audit trail, newest first (audit:read; `?actor=&event=&limit=&cursor=`).
+ * The page's search, picklists and specification are version 1's of the API (the imports from src/api/v1/): the
+ * page shows developers the API request its form makes, so it follows a version of the API, chosen here.
+ *
  * Searches, token issues and revocations, and role changes are recorded in the audit trail once answered, refusals
  * included (src/audit/Audit.ts).
  */
-import { openApiDocument } from '../api/OpenApi';
-import { auditedParameters, errorCodeOf, record, searchCounts } from '../audit/Audit';
+import { openApiDocument } from '../api/v1/OpenApi';
+import { SEARCH_CEILING, answerPeopleSearch, auditPeopleSearch } from '../api/v1/PeopleSearch';
+import { MAX_PAGE_SIZE, MAX_ROLES } from '../api/v1/PeopleSearchRequest';
+import { answerPicklist } from '../api/v1/Picklists';
+import { errorCodeOf, record } from '../audit/Audit';
 import { AUDIT_EVENTS, AuditError, AuditEvent } from '../audit/AuditStore';
 import { Access } from '../authorization/Gate';
 import { ADMIN_ROLE, ROLES } from '../authorization/Roles';
-import { MAX_PAGE_SIZE, MAX_ROLES } from '../search/SearchRequest';
-import { SEARCH_CEILING } from '../search/SearchService';
 import { Principal } from '../platform/authorization/Principal';
 import { LambdaFunctionUrlEvent, LambdaFunctionUrlResult } from '../platform/handlers/LambdaTypes';
 import { verifyOrigin } from '../platform/handlers/OriginVerification';
@@ -31,7 +35,7 @@ import { ServiceProvider } from '../services/ServiceProvider';
 import { SAMPLE_USERS } from '../services/offline/SampleUsers';
 import { guidesFor } from '../templates/Guides';
 import { AccessRoutes } from './AccessRoutes';
-import { bodyOf, describe, html, json, picklistResponse, searchResponse } from './Responses';
+import { bodyOf, describe, html, json } from './Responses';
 import { TokenRoutes } from './TokenRoutes';
 
 /** Offline only: the user switcher's path (answered by the local sign-in, scripts/LocalSignIn.ts) */
@@ -89,10 +93,10 @@ const answer = async (event: LambdaFunctionUrlEvent, method: string, path: strin
       });
     }
     if (path === '/api/search') {
-      return await searchResponse(event, access.may('person:full'));
+      return await answerPeopleSearch(event, { fullRecords: access.may('person:full') });
     }
     if (path === '/api/orgs' || path === '/api/roles') {
-      return await picklistResponse(event, path === '/api/orgs' ? 'orgs' : 'roles');
+      return await answerPicklist(event, path === '/api/orgs' ? 'orgs' : 'roles');
     }
     if (path === '/api/openapi.json') {
       return json(200, openApiDocument(apiUrlOrNone()));
@@ -164,7 +168,7 @@ const audit = async (event: LambdaFunctionUrlEvent, method: string, path: string
   switch (kind) {
     case 'search':
       return record(store, {
-        ...base, parameters: auditedParameters(parsed(bodyOf(event)), ServiceProvider.getAuditMasker()), ...searchCounts(status, response.body)
+        ...base, ...auditPeopleSearch(event, response, ServiceProvider.getAuditMasker())
       });
     case 'token:issue':
       return record(store, { ...base, ...(answered?.issued?.tokenId && { target: answered.issued.tokenId }) });

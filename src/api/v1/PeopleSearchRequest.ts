@@ -1,10 +1,13 @@
 /**
- * The search's parameters: what a caller may send (a JSON body), checked and normalized into SearchCriteria.
+ * Version 1's search parameters: what a caller may send (a JSON body), checked and normalized into the search core's
+ * criteria (src/search/SearchCriteria.ts).
  * Error messages name the parameter, never the value given. The page shows them with its own labels in place of the
  * parameters' names (inFormWords() in templates/page.js), and grays out the combinations refused here that it can.
  */
-import { PERSON_TYPES, PersonType, isPersonType } from './PersonType';
-import { invalid } from './SearchError';
+import { PersonType as CorePersonType } from '../../search/PersonType';
+import { SearchCriteria, narrowsHuronSearch } from '../../search/SearchCriteria';
+import { NOTHING_TO_SEARCH_BY, invalid } from './Errors';
+import { PERSON_TYPES, PersonType } from './PeopleSearchResponse';
 
 /** The most roles a search may give (each multiplies the Huron filter groups) */
 export const MAX_ROLES = 5;
@@ -18,7 +21,7 @@ export const MAX_EMAIL_LENGTH = 254;
 export const MAX_ORG_NAME_LENGTH = 200;
 const BUID = /^U\d{8}$/i;
 
-export type SearchRequest = {
+export type PeopleSearchRequest = {
   sourceIdentifier?: string;
   /** An alias of sourceIdentifier */
   personid?: string;
@@ -39,28 +42,15 @@ export type SearchRequest = {
   cursor?: string;
 };
 
-export const SEARCH_PARAMETERS: (keyof SearchRequest)[] = ['sourceIdentifier', 'personid', 'email', 'firstName', 'lastName',
+export const SEARCH_PARAMETERS: (keyof PeopleSearchRequest)[] = ['sourceIdentifier', 'personid', 'email', 'firstName', 'lastName',
   'orgId', 'orgName', 'personType', 'roles', 'includeInactive', 'includeSubUnits', 'pageSize', 'cursor'];
 
-export type SearchCriteria = {
-  sourceIdentifier?: string;
-  email?: string;
-  firstName?: string;
-  lastName?: string;
-  org?: { id: string } | { name: string };
-  personType?: PersonType;
-  roles: string[];
-  includeInactive: boolean;
-  includeSubUnits: boolean;
-  pageSize: number;
-  cursor?: string;
-};
+/** The type of person each of version 1's stands for */
+const PERSON_TYPE_MEANT: Record<PersonType, CorePersonType> = { employee: 'employee', student: 'student', affiliate: 'affiliate' };
 
-/** Whether the criteria name anything for Huron to search by besides personType (which alone would match most of BU) */
-export const narrowsHuronSearch = (criteria: SearchCriteria): boolean =>
-  Boolean(criteria.email || criteria.firstName || criteria.lastName || criteria.org || criteria.roles.length);
+const isPersonType = (value: unknown): value is PersonType => PERSON_TYPES.includes(value as PersonType);
 
-const text = (body: Record<string, unknown>, name: keyof SearchRequest, maxLength: number): string | undefined => {
+const text = (body: Record<string, unknown>, name: keyof PeopleSearchRequest, maxLength: number): string | undefined => {
   const value = body[name];
   if (value === undefined || value === null) {
     return undefined;
@@ -75,7 +65,7 @@ const text = (body: Record<string, unknown>, name: keyof SearchRequest, maxLengt
   return trimmed || undefined;
 };
 
-const flag = (body: Record<string, unknown>, name: keyof SearchRequest): boolean => {
+const flag = (body: Record<string, unknown>, name: keyof PeopleSearchRequest): boolean => {
   const value = body[name];
   if (value === undefined || value === null) {
     return false;
@@ -101,13 +91,13 @@ const rolesOf = (value: unknown): string[] => {
   return roles;
 };
 
-/** Check a request body and normalize it, or throw a 400 SearchError saying what's wrong */
-export const parseSearchRequest = (body: unknown): SearchCriteria => {
+/** Check a request body and normalize it, or throw a 400 Refusal saying what's wrong */
+export const parsePeopleSearchRequest = (body: unknown): SearchCriteria => {
   if (!body || typeof body !== 'object' || Array.isArray(body)) {
     throw invalid('The search must be a JSON object of parameters');
   }
   const request = body as Record<string, unknown>;
-  const unknown = Object.keys(request).filter(name => !SEARCH_PARAMETERS.includes(name as keyof SearchRequest));
+  const unknown = Object.keys(request).filter(name => !SEARCH_PARAMETERS.includes(name as keyof PeopleSearchRequest));
   if (unknown.length) {
     throw invalid(`Unknown parameter(s): ${unknown.join(', ')} (known: ${SEARCH_PARAMETERS.join(', ')})`);
   }
@@ -133,8 +123,8 @@ export const parseSearchRequest = (body: unknown): SearchCriteria => {
     throw invalid('Give orgId or orgName, not both');
   }
 
-  const personType = request.personType;
-  if (personType !== undefined && personType !== null && !isPersonType(personType)) {
+  const personType = request.personType ?? undefined;
+  if (personType !== undefined && !isPersonType(personType)) {
     throw invalid(`personType must be one of ${PERSON_TYPES.join(', ')}`);
   }
 
@@ -154,7 +144,7 @@ export const parseSearchRequest = (body: unknown): SearchCriteria => {
     firstName: text(request, 'firstName', MAX_NAME_LENGTH),
     lastName: text(request, 'lastName', MAX_NAME_LENGTH),
     org: orgId ? { id: orgId } : orgName ? { name: orgName } : undefined,
-    personType: (personType ?? undefined) as PersonType | undefined,
+    personType: personType && PERSON_TYPE_MEANT[personType],
     roles: rolesOf(request.roles),
     includeInactive: flag(request, 'includeInactive'),
     includeSubUnits: flag(request, 'includeSubUnits'),
@@ -168,7 +158,7 @@ export const parseSearchRequest = (body: unknown): SearchCriteria => {
   if (!criteria.sourceIdentifier && !narrowsHuronSearch(criteria)) {
     throw invalid(criteria.personType
       ? 'personType alone would match most of BU: search by something else too'
-      : 'Give at least one of sourceIdentifier, email, firstName, lastName, orgId, orgName or roles');
+      : NOTHING_TO_SEARCH_BY);
   }
   return criteria;
 };

@@ -1,6 +1,6 @@
 import { Condition, Group, distribute, filterLength, filterParams, queryString, splitQuery } from '../../src/search/HuronQuery';
 import { readFilters } from '../../src/services/offline/OfflineSources';
-import { SearchError } from '../../src/search/SearchError';
+import { SearchProblem } from '../../src/search/SearchProblem';
 
 const c = (field: string, value: string, op: Condition['op'] = 'eq'): Condition => ({ field, op, value });
 
@@ -126,7 +126,7 @@ describe('Huron filters', () => {
 
   it('refuses a group that no halving brings within the budget', () => {
     const long = [c('lastName', 'x'.repeat(600))];
-    expect(() => splitQuery([long], 500)).toThrow(SearchError);
-    expect(() => splitQuery([long], 500)).toThrow(/too long/);
+    expect(() => splitQuery([long], 500)).toThrow(SearchProblem);
+    expect(() => splitQuery([long], 500)).toThrow(/tooLong/);
   });
 });

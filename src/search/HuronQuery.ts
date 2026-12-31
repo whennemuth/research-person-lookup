@@ -18,7 +18,7 @@
  * - Huron refuses a request that names a unit field twice (a 400, "An item with the same key has already been added":
  *   measured 2026-12-27). Names, titles and roles may repeat, and so may an email that follows another condition.
  */
-import { SearchError } from './SearchError';
+import { SearchProblem } from './SearchProblem';
 
 export type Op = 'eq' | 'neq' | 'in';
 export type Condition = { field: string; op: Op; value: string };
@@ -90,7 +90,7 @@ export const fitGroup = (group: Group, budget: number): Group[] => {
     .filter(({ values }) => values.length > 1)
     .sort((a, b) => b.values.length - a.values.length);
   if (!lists.length) {
-    throw new SearchError(400, 'TOO_BROAD', 'The search is too long for Huron to take: give fewer or shorter values');
+    throw new SearchProblem({ kind: 'tooLong' });
   }
   const { index, values } = lists[0];
   const half = Math.ceil(values.length / 2);

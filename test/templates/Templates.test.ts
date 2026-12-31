@@ -1,7 +1,7 @@
 import * as fs from 'fs';
 import { CONSTANTS_PATH, generate } from '../../scripts/BuildTemplates';
+import { SEARCH_PARAMETERS } from '../../src/api/v1/PeopleSearchRequest';
 import { compact } from '../../src/templates/Compact';
-import { SEARCH_PARAMETERS } from '../../src/search/SearchRequest';
 import { TemplateService } from '../../src/templates/TemplateService';
 
 describe('the templates', () => {

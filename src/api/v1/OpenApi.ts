@@ -1,23 +1,23 @@
 /**
- * The API's specification, as an OpenAPI 3.0 document: shown on the page's API tab with Swagger UI, and downloaded from
+ * Version 1's specification, as an OpenAPI 3.0 document: shown on the page's API tab with Swagger UI, and downloaded from
  * there (`GET /api/openapi.json`, src/handlers/UiHandler.ts). It is the reference for the API's routes, parameters,
  * answers and errors; docs/API.md explains what a specification doesn't (getting access, which system is asked).
  *
  * Written in code, not JSON, so it can't drift far from the API: the limits and person types are the code's own, each
  * schema's properties are keyed by the type it describes (a field added to or removed from the type fails the build),
- * and so are the error codes. test/api/OpenApi.test.ts holds the rest to the code: the routes and methods, which
- * searches are accepted, and that real answers fit the schemas. A new route needs a path here.
+ * and so are the error codes. test/api/v1/OpenApi.test.ts holds the rest to the code: the routes and methods, which
+ * searches are accepted, and that real answers fit the schemas. A new route needs a path here. When it changes,
+ * DOCUMENT_VERSION must be raised (test/api/v1/Released.test.ts): which part, ../README.md says.
  */
-import { OrgEntry, RoleEntry } from '../search/Lists';
-import { PERSON_TYPES } from '../search/PersonType';
-import { Display, Slim, UnitRef } from '../search/Records';
-import { SearchErrorCode } from '../search/SearchError';
+import { DEFAULT_JWT_LIFETIME_MINUTES, ExchangeErrorCode } from '../Exchange';
+import { DEFAULT_REQUESTS_PER_MINUTE } from '../RateLimit';
+import { SearchErrorCode } from './Errors';
+import { SEARCH_CEILING } from './PeopleSearch';
 import {
-  DEFAULT_PAGE_SIZE, MAX_EMAIL_LENGTH, MAX_NAME_LENGTH, MAX_ORG_NAME_LENGTH, MAX_PAGE_SIZE, MAX_ROLES, SearchRequest
-} from '../search/SearchRequest';
-import { OnePerson, People, SEARCH_CEILING } from '../search/SearchService';
-import { DEFAULT_JWT_LIFETIME_MINUTES, ExchangeErrorCode } from './Exchange';
-import { DEFAULT_REQUESTS_PER_MINUTE } from './RateLimit';
+  DEFAULT_PAGE_SIZE, MAX_EMAIL_LENGTH, MAX_NAME_LENGTH, MAX_ORG_NAME_LENGTH, MAX_PAGE_SIZE, MAX_ROLES, PeopleSearchRequest
+} from './PeopleSearchRequest';
+import { OnePerson, PERSON_TYPES, PeoplePage, PersonDetails, PersonSummary, Unit } from './PeopleSearchResponse';
+import { RoleEntry, UnitEntry } from './Picklists';
 
 /** The API's version, as its paths have it (/api/v1), and the document's: raise the document's when the API changes */
 export const DOCUMENT_VERSION = '1.0.0';
@@ -29,7 +29,7 @@ type SchemaOf<T> = Record<keyof Required<T>, Schema>;
 const ref = (name: string): Schema => ({ $ref: `#/components/schemas/${name}` });
 const text = (description: string, example?: string): Schema => ({ type: 'string', description, ...(example && { example }) });
 
-const UNIT: SchemaOf<UnitRef> = {
+const UNIT: SchemaOf<Unit> = {
   id: text('The unit\'s BU code', '10000011'),
   name: text('The unit\'s name', 'Department of Slapstick'),
   hrn: text('Huron\'s name for the unit', 'hrn:hrs:orgs:10000011')
@@ -50,7 +50,7 @@ const NAMES = {
   personType: PERSON_TYPE
 };
 
-const DISPLAY: SchemaOf<Display> = {
+const DISPLAY: SchemaOf<PersonDetails> = {
   ...NAMES,
   organization: { ...ref('Unit') },
   secondaryUnit: { ...ref('Unit') },
@@ -59,7 +59,7 @@ const DISPLAY: SchemaOf<Display> = {
   active: { type: 'boolean', description: 'Huron\'s active flag. Absent when the person was found in CDM, which has none' }
 };
 
-const SLIM: SchemaOf<Slim> = {
+const SLIM: SchemaOf<PersonSummary> = {
   ...NAMES,
   hrn: text('Huron\'s name for the person', 'hrn:hrs:persons:bugs'),
   organization: { ...ref('Unit') },
@@ -75,7 +75,7 @@ const ONE_PERSON: SchemaOf<OnePerson> = {
   }
 };
 
-const PEOPLE: SchemaOf<People> = {
+const PEOPLE: SchemaOf<PeoplePage> = {
   people: { type: 'array', items: ref('PersonSummary') },
   total: {
     type: 'integer', minimum: 0,
@@ -85,7 +85,7 @@ const PEOPLE: SchemaOf<People> = {
   truncated: { type: 'boolean', description: `Whether more people match than the ${SEARCH_CEILING.toLocaleString('en-US')} a search serves: narrow the search for the rest` }
 };
 
-const ORG: SchemaOf<OrgEntry> = {
+const ORG: SchemaOf<UnitEntry> = {
   id: text('The unit\'s BU code: a search\'s `orgId`', '10000011'),
   hrn: text('Huron\'s name for the unit', 'hrn:hrs:orgs:10000011'),
   name: text('The unit\'s name: a search\'s `orgName`', 'Department of Slapstick'),
@@ -99,8 +99,8 @@ const ROLE: SchemaOf<RoleEntry> = {
   description: text('What the role is')
 };
 
-/** The search's parameters, as parseSearchRequest() (src/search/SearchRequest.ts) checks them */
-const SEARCH: SchemaOf<SearchRequest> = {
+/** The search's parameters, as parsePeopleSearchRequest() (PeopleSearchRequest.ts) checks them */
+const SEARCH: SchemaOf<PeopleSearchRequest> = {
   sourceIdentifier: { type: 'string', pattern: '^[Uu]\\d{8}$', description: 'A BUID: `U` and eight digits', example: 'U90000001' },
   personid: { type: 'string', pattern: '^[Uu]\\d{8}$', description: 'Another name for `sourceIdentifier`: give one of them' },
   email: { type: 'string', maxLength: MAX_EMAIL_LENGTH, pattern: '^[^\\s@]+@[^\\s@]+$', description: 'A whole email address', example: 'bugs.bunny@acme.example' },

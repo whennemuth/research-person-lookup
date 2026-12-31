@@ -6,7 +6,7 @@
  */
 import { createHash } from 'crypto';
 import { Query } from './HuronQuery';
-import { SearchError } from './SearchError';
+import { SearchProblem } from './SearchProblem';
 
 export type CursorState = {
   /** The search's fingerprint */
@@ -24,21 +24,19 @@ export const fingerprint = (queries: Query[], pageSize: number): string =>
 
 export const encodeCursor = (state: CursorState): string => Buffer.from(JSON.stringify(state)).toString('base64url');
 
-const badCursor = (message: string): SearchError => new SearchError(400, 'BAD_CURSOR', message);
-
 export const decodeCursor = (cursor: string, expectedFingerprint: string, queryCount: number): CursorState => {
   let state: Partial<CursorState>;
   try {
     state = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8'));
   } catch {
-    throw badCursor('The cursor is not one a previous page gave');
+    throw new SearchProblem({ kind: 'malformedCursor' });
   }
   const { f, q, p, n } = state ?? {};
   if (typeof f !== 'string' || ![q, p, n].every(value => Number.isInteger(value) && (value as number) >= 0)) {
-    throw badCursor('The cursor is not one a previous page gave');
+    throw new SearchProblem({ kind: 'malformedCursor' });
   }
   if (f !== expectedFingerprint || (q as number) >= queryCount) {
-    throw badCursor('The cursor belongs to a search with other parameters: send the same parameters with it');
+    throw new SearchProblem({ kind: 'otherSearchsCursor' });
   }
   return { f, q: q as number, p: p as number, n: n as number };
 };
