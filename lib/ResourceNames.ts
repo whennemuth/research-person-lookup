@@ -14,5 +14,5 @@ export type FunctionKind = 'ui' | 'api' | 'refresh';
 /** A Lambda's name: `<stack name>-<kind>`, e.g. res-admin-api-preview-api */
 export const functionName = (stackName: string, kind: FunctionKind): string => `${stackName}-${kind}`;
 
-/** The SSM parameter holding the API's URL (a Function URL's host is fixed only for the life of its function) */
+/** The SSM parameter holding the API's URL */
 export const apiUrlParameterName = (stackId: string, landscape: string): string => `/${stackId}/${landscape}/api-url`;

@@ -5,6 +5,8 @@ import { IContext as ShibSpContext } from 'shibboleth-sp-at-edge';
  * origin, Shibboleth) plus this app's own. One file per landscape, `context/<landscape>.context.json`, git-ignored;
  * `context/example.context.json` holds placeholder values only.
  *
+ * `ORIGIN.subdomain` is required here: the host the page and the API are served at.
+ *
  * The stack is named `${STACK_ID}-${TAGS.Landscape}` (lib/StackName.ts), at most 25 characters.
  *
  * The context names secrets; it never holds their values. CDK grants the Lambdas read access to them and passes their
@@ -53,7 +55,10 @@ export type FunctionSettings = {
 export type LambdaSettings = {
   /** The page and its /api routes, behind CloudFront: CloudFront waits 30 seconds for it by default */
   ui?: FunctionSettings;
-  /** The API on its own Function URL, with reserved concurrency to cap the cost of a flood */
+  /**
+   * The API, behind CloudFront without the sign-in, with reserved concurrency to cap the cost of a flood. CloudFront
+   * waits at most 60 seconds for it, whatever its timeout
+   */
   api?: FunctionSettings & { reservedConcurrency?: number };
   /** The org and role refresh */
   refresh?: FunctionSettings;

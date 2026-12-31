@@ -4,10 +4,10 @@
  * each request into the Function URL event the deployed Lambdas receive. Started by scripts/LocalLaunch.ts
  * (npm run dev).
  *
- * Deployed, the UI Lambda (behind CloudFront and the sign-in edge functions) and the API Lambda (its own Function URL,
- * token authentication) are two hosts. Here they share http://localhost:<PORT>/: the paths under a version of
- * the API (/api/v1) go to the API handler, everything else to the UI handler. Only UI requests pass through the request decorator (the local
- * sign-in), as only the UI sits behind the edge functions.
+ * Deployed, CloudFront sends the paths under a version of the API (/api/v1) to the API Lambda (token authentication),
+ * and everything else through the sign-in edge functions to the UI Lambda. The same is done here, at
+ * http://localhost:<PORT>/. Only UI requests pass through the request decorator (the local sign-in), as only the UI
+ * sits behind the edge functions.
  */
 import express from 'express';
 import { API_PREFIXES } from '../../api/Versions';
@@ -36,7 +36,7 @@ export interface LocalRequestDecorator {
 
 type Handler = (event: LambdaFunctionUrlEvent) => Promise<LambdaFunctionUrlResult>;
 
-/** Whether a path is the API Lambda's (deployed, a request to the API's own host) */
+/** Whether a path is the API Lambda's (deployed, lib/ApiBehaviors.ts sends it there) */
 export const isApiPath = (path: string): boolean =>
   API_PREFIXES.some(prefix => path === prefix || path.startsWith(`${prefix}/`));
 

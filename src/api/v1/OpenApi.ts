@@ -208,7 +208,7 @@ export const openApiDocument = (apiUrl?: string): Schema => {
         'Lookups for research administration, for programs to call. Today it finds **BU people**, by BUID, email, name, unit, person type or Huron role; other lookups may join it.',
         'The service stores no person data: each search asks the BU source (CDM) or Huron as it is made.',
         'An **API token** is issued on this service\'s web page. Exchange it for a **JWT**, and send the JWT with every other request.',
-        'The API is for programs, server to server: it sends no CORS headers, so a browser page can\'t call it.',
+        'The API is for programs, server to server: it sends no CORS headers, so a page of another site can\'t call it.',
         `Each API token may make ${DEFAULT_REQUESTS_PER_MINUTE} requests a minute, exchanges and calls alike, unless the landscape sets another limit.`,
         'Every refusal or failure is JSON, `{ "error": "<code>", "message": "<what to do>" }`. A message names the parameter at fault, never the value sent. An unknown path answers `404 NOT_FOUND`, and a method a path doesn\'t serve `405 METHOD_NOT_ALLOWED`.'
       ].join('\n\n')

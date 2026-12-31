@@ -73,8 +73,8 @@ npm run dev:watch                                   # restarts when a TypeScript
 The local server needs nothing deployed and no AWS access:
 
 - **Both Lambdas on one port**: `/api/v1` and below go to the API handler (`src/handlers/ApiHandler.ts`), everything
-  else to the UI handler (`src/handlers/UiHandler.ts`). Deployed they are two hosts: the UI behind CloudFront and the
-  Shibboleth edge functions, the API on its own Function URL.
+  else to the UI handler (`src/handlers/UiHandler.ts`). Deployed, CloudFront does the same at the landscape's one host,
+  with the Shibboleth edge functions in front of the UI only.
 - **The local sign-in** (`scripts/LocalSignIn.ts`) stands in for the edge functions: every page request arrives
   signed in as the local user, with a JWT signed by a key pair made at start-up, which the UI handler verifies as it
   would the real one. API requests skip it, as they do deployed. The page lists the sample users
@@ -124,10 +124,10 @@ npx cdk synth -c landscape=staging
 ```
 
 It holds the six tables, the UI Lambda behind CloudFront and the Shibboleth construct (`lib/SignIn.ts`), the API
-Lambda on its own Function URL, and the refresh Lambda with its daily schedule. The context (`context/IContext.ts`)
-holds every setting and **names** the secrets, never their values: the landscape's integration config secret (the
-fargate stack's) and the service's own (its keys and credentials, made by the `LOOKUP_SERVICE_SECRET` harness before
-the first deploy). The Lambdas are granted read access and read them when they start. A landscape's synth needs AWS
+Lambda behind the same CloudFront distribution without the sign-in (`lib/ApiBehaviors.ts`), and the refresh Lambda with
+its daily schedule. The context (`context/IContext.ts`) holds every setting and **names** the secrets, never their
+values: the landscape's integration config secret (the fargate stack's) and the service's own (its keys and
+credentials, made by the `LOOKUP_SERVICE_SECRET` harness before the first deploy). The Lambdas are granted read access and read them when they start. A landscape's synth needs AWS
 credentials; with only the example context it runs without them, leaving out the sign-in. Everything about deploying:
 [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
@@ -295,8 +295,12 @@ flowchart LR
     client(["Client application, server to server"])
   end
 
+  subgraph edge["CloudFront"]
+    cf["Distribution for<br/>&lt;landscape&gt;.api.research-test.bu.edu<br/>/api/v1/*: HTTPS only, no sign-in, no cache"]
+  end
+
   subgraph handlers["Lambda handlers"]
-    api["<b>API handler</b> (ApiHandler.ts)<br/>its own Function URL<br/>GET /api/v1/token/{userId}<br/>POST /api/v1/people/search<br/>GET /api/v1/orgs, GET /api/v1/roles"]
+    api["<b>API handler</b> (ApiHandler.ts)<br/>Function URL, reached only through CloudFront<br/>GET /api/v1/token/{userId}<br/>POST /api/v1/people/search<br/>GET /api/v1/orgs, GET /api/v1/roles"]
   end
 
   subgraph systems["Systems of record, read-only"]
@@ -314,7 +318,8 @@ flowchart LR
     audit[("audit<br/><i>AuditStore</i>")]
   end
 
-  client -- "API token, then JWT" --> api
+  client -- "HTTPS: API token, then JWT" --> cf
+  cf -- "/api/v1/*" --> api
 
   api -- search --> cdm
   api -- search --> huron
@@ -327,6 +332,11 @@ flowchart LR
   api -- rw --> rate
   api -- w --> audit
 ```
+
+The API answers at the page's host. The same CloudFront distribution sends the paths of each version (`/api/v1/*`) to
+the API's Lambda (`lib/ApiBehaviors.ts`), without the page's sign-in: the tokens below are what it checks. Plain
+`http://` is refused, not redirected, since a redirect would come after the token was sent unencrypted. The Lambda
+refuses whatever didn't come through CloudFront.
 
 Programs call the API (`src/handlers/ApiHandler.ts`) with a JWT, which they get by exchanging an API token. What a
 version of the API takes and answers is in its own folder (`src/api/v1/`): [src/api/README.md](src/api/README.md)
@@ -348,7 +358,7 @@ explains how the API is versioned and where a change goes. Tokens are issued on 
   key alone, with no table read, so **a revoked token's JWTs keep working until they expire**.
 - **The routes**: `POST /api/v1/people/search` (`people:search`; whole records with `person:full`),
   `GET /api/v1/orgs` and `GET /api/v1/roles` (`lists:read`, with an ETag), each needing what the JWT's roles grant.
-  No CORS: server to server only.
+  No CORS headers: it is for programs, server to server, not for the pages of other sites.
 - **The rate limit** (`src/api/RateLimit.ts`): `RATE_LIMIT_PER_MINUTE` requests per token per minute (60 by default),
   exchanges and calls alike; past it, `429 RATE_LIMITED` with `Retry-After`.
 
@@ -360,7 +370,7 @@ curl -H "Authorization: Bearer <JWT>" -H "Content-Type: application/json" \
 
 | Variable | What |
 |---|---|
-| `API_URL` | The API's URL: the JWTs' issuer and audience. Locally `http://localhost:<PORT>`; deployed, the UI Lambda is given it and the API Lambda takes it from its requests' host |
+| `API_URL` | The API's URL: the JWTs' issuer and audience. Locally `http://localhost:<PORT>`; deployed, `https://` and the landscape's host name (`ORIGIN.subdomain`) |
 | `API_JWT_PRIVATE_KEY`, `API_JWT_KID` | Locally, the signing key (PEM; `\n` for line breaks on one line) and its id, else a key made at start-up (`local`). Deployed, the service secret's `apiJwtPrivateKey` and `apiJwtKid` |
 | `API_JWT_LIFETIME_MINUTES` | The JWTs' lifetime (default 60) |
 | `RATE_LIMIT_PER_MINUTE` | Requests per token per minute (default 60) |
@@ -368,11 +378,11 @@ curl -H "Authorization: Bearer <JWT>" -H "Content-Type: application/json" \
 
 **The specification** (`src/api/v1/OpenApi.ts`) is an OpenAPI 3.0 document of the routes, parameters, answers and
 errors. The page's API tab shows it to every role with Swagger UI, loaded from jsDelivr when the tab is first shown, and
-offers it for download (`GET /api/openapi.json`). It is read only: with no CORS, a browser page can't call the API. It is
-written in code so that it can't drift far from the API: its limits are the code's constants and its fields and most
-error codes are keyed by the code's types, so a mismatch fails the build, and tests compare its routes with those
-served, its search parameters with what the search accepts, and its answers with real ones. To add a route, add it to
-`src/api/v1/V1.ts` and to the document's `paths`.
+offers it for download (`GET /api/openapi.json`). It is read only: the page
+makes no API requests, which need an API token. It is written in code so that it can't drift far from the API: its
+limits are the code's constants and its fields and most error codes are keyed by the code's types, so a mismatch fails
+the build, and tests compare its routes with those served, its search parameters with what the search accepts, and its
+answers with real ones. To add a route, add it to `src/api/v1/V1.ts` and to the document's `paths`.
 
 **Two tests guard version 1's clients** (`test/api/v1/`). `Contract.test.ts` sends the API about 100 requests on the
 sample data and compares each whole answer with the one saved in `ContractAnswers.json`, so a change in who is found
@@ -441,7 +451,7 @@ address in a label into an "Unsupported markdown: link": keep addresses out of d
 | Path | What |
 |---|---|
 | `bin/`, `context/` | The CDK app; the landscape contexts and their type (`IContext.ts`, over shibboleth-sp-at-edge's) |
-| `lib/` | The stack (`ResearchAdminApiStack.ts`), the sign-in (`SignIn.ts`), where resources show in the CloudFormation console's tree (`ConsoleTree.ts`), the synth-time secret checks, resource names, the stack name and the tagging |
+| `lib/` | The stack (`ResearchAdminApiStack.ts`), the sign-in (`SignIn.ts`), the API's paths at the page's host (`ApiBehaviors.ts`), where resources show in the CloudFormation console's tree (`ConsoleTree.ts`), the synth-time secret checks, resource names, the stack name and the tagging |
 | `src/api/` | What every version of the API shares: API tokens and their table, the JWTs, the exchange, the rate limit, and the versions served (`Versions.ts`); [how versions work](src/api/README.md) |
 | `src/api/v1/` | Version 1: its routes, the search's parameters and answers, the picklists, the errors, the specification (`OpenApi.ts`), and a harness that runs one search |
 | `src/api/v2/` | No code: a note on where a version 2 would go |

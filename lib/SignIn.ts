@@ -9,6 +9,7 @@
  */
 import { OriginFunctionUrl, OriginType, SecretsManagerSecret, ShibbolethAtEdgeConstruct } from 'shibboleth-sp-at-edge';
 import { IContext } from '../context/IContext';
+import { addApiBehaviors } from './ApiBehaviors';
 import { SIGN_IN_ID } from './ConsoleTree';
 import { ResearchAdminApiStack } from './ResearchAdminApiStack';
 
@@ -48,18 +49,22 @@ export const readJwtPublicKey = async (context: IContext): Promise<string> => {
   return publicKey;
 };
 
-/** Put CloudFront and the sign-in in front of the stack's UI Function URL */
-export const addSignIn = async (stack: ResearchAdminApiStack, context: IContext): Promise<ShibbolethAtEdgeConstruct> => {
-  // The construct fronts the Function URL, so it needs the URL in its context
+/**
+ * Put CloudFront in front of the stack's two web Lambdas, at one host: the UI behind the sign-in, and the API's paths
+ * without it.
+ */
+export const addSignIn = async (stack: ResearchAdminApiStack, context: IContext): Promise<void> => {
+  // The construct fronts the UI's Function URL, so it needs the URL in its context
   const origin: OriginFunctionUrl = {
     ...(context.ORIGIN ?? { httpsPort: 443, appAuthorization: true }),
     originType: OriginType.FUNCTION_URL,
     url: stack.uiFunctionUrl.url
   };
-  return ShibbolethAtEdgeConstruct.getInstance({
+  const signIn = await ShibbolethAtEdgeConstruct.getInstance({
     scope: stack,
     id: SIGN_IN_ID,
     context: { ...context, ORIGIN: origin },
     httpOriginBase: { originType: OriginType.FUNCTION_URL, httpOrigin: stack.uiOrigin }
   });
+  addApiBehaviors(signIn.cloudfrontDistribution.distribution, stack.apiOrigin);
 };

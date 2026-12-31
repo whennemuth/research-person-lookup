@@ -122,15 +122,29 @@ describe('the services, deployed', () => {
     expect(() => ServiceProvider.getAuditMasker()).toThrow(/only an offline implementation/);
   });
 
-  it('let the API take its own URL from its requests in Lambda', async () => {
-    process.env.AWS_LAMBDA_FUNCTION_NAME = 'res-admin-api-test-api';
+  it('have the API answer only what came through CloudFront, and only when told its URL', async () => {
+    const quiet = [jest.spyOn(console, 'warn'), jest.spyOn(console, 'error')].map(spy => spy.mockImplementation(() => undefined));
+    Object.assign(process.env, {
+      AWS_LAMBDA_FUNCTION_NAME: 'res-admin-api-test-api', ORIGIN_VERIFY_SECRET: 'from-cloudfront', API_URL: 'https://api.example'
+    });
     await ServiceProvider.load(async () => newServiceSecretValues());
-    const event = {
-      version: '2.0', routeKey: '$default', rawPath: '/api/v1/orgs', rawQueryString: '', headers: {}, isBase64Encoded: false,
-      requestContext: { domainName: 'abc123.lambda-url.us-east-2.on.aws', http: { method: 'GET', path: '/api/v1/orgs' } }
-    } as unknown as LambdaFunctionUrlEvent;
-    const response = await apiHandler(event);
-    expect(response.statusCode).toBe(401);
-    expect(process.env.API_URL).toBe('https://abc123.lambda-url.us-east-2.on.aws');
+    const ask = async (path: string, headers: Record<string, string>) => {
+      const { statusCode, body } = await apiHandler({
+        version: '2.0', routeKey: '$default', rawPath: path, rawQueryString: '', headers, isBase64Encoded: false,
+        requestContext: { domainName: 'abc123.lambda-url.us-east-2.on.aws', http: { method: 'GET', path } }
+      } as unknown as LambdaFunctionUrlEvent);
+      return `${statusCode} ${JSON.parse(body ?? '').error}`;
+    };
+    for (const path of ['/api/v1/orgs', '/api/v1/token/porky', '/nowhere']) {
+      expect(await ask(path, { authorization: 'Bearer x' })).toBe('403 ACCESS_DENIED');
+      expect(await ask(path, { 'x-origin-verify': 'guessed' })).toBe('403 ACCESS_DENIED');
+    }
+    expect(await ask('/api/v1/orgs', { 'x-origin-verify': 'from-cloudfront' })).toBe('401 NO_TOKEN');
+    expect(await ask('/nowhere', { 'x-origin-verify': 'from-cloudfront' })).toBe('404 NOT_FOUND');
+    delete process.env.API_URL;
+    expect(await ask('/api/v1/orgs', { 'x-origin-verify': 'from-cloudfront' })).toBe('500 FAILED');
+    delete process.env.ORIGIN_VERIFY_SECRET;
+    expect(await ask('/api/v1/orgs', { 'x-origin-verify': 'from-cloudfront' })).toBe('500 SERVER_CONFIGURATION');
+    quiet.forEach(spy => spy.mockRestore());
   });
 });

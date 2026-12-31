@@ -46,7 +46,7 @@ export const LOCAL_LANDSCAPE = 'local';
 /** Who the search asks */
 export type Sources = 'sample' | 'live';
 
-/** The API's URL (deployed, its Function URL, which the stack publishes); locally, the local server's */
+/** The API's URL: deployed, the page's host, as the stack sets it for both web Lambdas; locally, the local server's */
 export const API_URL = 'API_URL';
 /** The JWTs' signing key: PEM, and its id (locally; deployed, the service's secret's apiJwtPrivateKey and apiJwtKid) */
 export const API_JWT_PRIVATE_KEY = 'API_JWT_PRIVATE_KEY';

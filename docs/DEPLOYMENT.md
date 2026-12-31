@@ -9,8 +9,13 @@ edge-lambda stack the Shibboleth construct adds (`lib/SignIn.ts`). Use `AWS_PROF
 |---|---|
 | Tables | `<stack>-orgs`, `-roles`, `-access`, `-tokens` (`owner-index`), `-rate` (TTL), `-audit` (`actor-index`, TTL). Destroyed with the stack. |
 | UI Lambda `<stack>-ui` | The page and its `/api` routes, on a Function URL only CloudFront may use (origin verification), behind CloudFront and the Shibboleth edge functions at `ORIGIN.subdomain`. |
-| API Lambda `<stack>-api` | The token exchange and `/api/v1/*` on its own Function URL (HTTPS, AWS's certificate), no CloudFront, reserved concurrency (`LAMBDA.api.reservedConcurrency`, default 10). Its URL is the stack output `ApiUrl` and the SSM parameter `/res-admin-api/<landscape>/api-url`. |
+| API Lambda `<stack>-api` | The token exchange and the API, at the same host: the distribution sends each version's paths (`/api/v1/*`) to its Function URL, also CloudFront's only, with no sign-in, no cache and HTTPS only (`lib/ApiBehaviors.ts`). Reserved concurrency (`LAMBDA.api.reservedConcurrency`, default 10). The API's URL, `https://<ORIGIN.subdomain>`, is the stack output `ApiUrl` and the SSM parameter `/res-admin-api/<landscape>/api-url`. |
+| CloudFront distribution, DNS record | Made by the Shibboleth construct (`lib/SignIn.ts`), for the page and the API both, so the API needs no record or certificate of its own. |
 | Refresh Lambda `<stack>-refresh` | Rewrites the org and role tables from Huron: daily (`REFRESH.schedule`, default `cron(0 9 * * ? *)`, UTC) and once after the stack is first created (asynchronously: a failure shows in its log, not as a failed deploy). |
+
+CloudFront waits at most 60 seconds for an answer, so a longer `LAMBDA.api.timeoutSeconds` gains a client nothing.
+Its access logs hold the paths requested: of the API's, only the token exchange's names anyone, the token's owner
+(`/api/v1/token/<buPrincipal>`). A token travels in a header and a search in the body, so neither is logged.
 
 ## How configuration reaches the Lambdas
 
@@ -37,7 +42,7 @@ with no redeploy. No secret value reaches a template or `cdk.out`.
    (`*.person.huron.research-test.bu.edu`) doesn't cover these hosts. Request it as the dashboard's was (fargate
    `README.md`, "Dashboard DNS and Certificates"), tagged with the context's `TAGS` without `Landscape`. Its ARN goes in each context's `DNS.certificateARN`.
 2. **The context**: copy `context/example.context.json` to `context/<landscape>.context.json` and set the real
-   values: the account, `TAGS.Landscape`, `ORIGIN.subdomain` (`<landscape>.api.research-test.bu.edu`),
+   values: the account, `TAGS.Landscape`, `ORIGIN.subdomain` (`<landscape>.api.research-test.bu.edu`, required),
    `DNS`, and `SHIBBOLETH`. For a `research-test.bu.edu` host, `SHIBBOLETH.secret.secretArn` is the shared service
    provider secret `research-test/shared/shibsp` and `entityId` the `entityID` in its `sp-metadata` field
    (`wildcarded.research-test.bu.edu`); the IdP's `entryPoint`, `logoutUrl` and `idpCert` are the dashboard's (one
@@ -73,7 +78,7 @@ npx cdk deploy --all -c landscape=preview           # the landscape's stack and 
 
 A synth of a landscape fails, before CloudFormation is asked anything, when the service's secret is missing or lacks
 a key, or the integration config secret is missing or has no `dataSource` or `dataTarget` (`lib/SecretChecks.ts`).
-Each deploy rotates the origin verification value, so page requests may briefly get 403 just after one.
+Each deploy rotates the origin verification value, so the page's and the API's requests may briefly get 403 just after one.
 
 The CloudFormation console's tree view shows `tables`, `lambdas` (`ui`, `api`, `refresh`), `shibboleth-sp-at-edge` and
 `CDKMetadata` at its top level. `lib/ConsoleTree.ts` arranges it by changing only the path metadata the console reads.
@@ -98,8 +103,12 @@ The CloudFormation console's tree view shows `tables`, `lambdas` (`ui`, `api`, `
    host's assertion consumer URL is known only now (`shib-test.bu.edu` accepted the dashboard's
    `research-test.bu.edu` hosts with the SP entity ID unchanged).
 3. **Check it** as the local server was checked: a search by BUID and by name, the picklists (filled by the first
-   refresh; its log is `/aws/lambda/<stack>-refresh`), a token issued and exchanged against the `ApiUrl`, the audit
-   trail.
+   refresh; its log is `/aws/lambda/<stack>-refresh`), the audit trail.
+4. **Check the API at the same host**, with a token issued on the page (curl examples: [API.md](API.md)):
+   - the exchange answers a JWT and a search its people, with no sign-in page in between;
+   - without a token, `https://<host>/api/v1/orgs` answers `401` as JSON, not a redirect to the IdP;
+   - `http://<host>/api/v1/orgs` is refused with `403` and no redirect (send no token with this one);
+   - the API Lambda's Function URL, asked directly, answers `403 ACCESS_DENIED`.
 
 ## Teardown
 

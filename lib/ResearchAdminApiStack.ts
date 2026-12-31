@@ -1,6 +1,6 @@
 import { ArnFormat, CfnOutput, Duration, Fn, RemovalPolicy, Stack, StackProps } from 'aws-cdk-lib';
 import { OriginProtocolPolicy } from 'aws-cdk-lib/aws-cloudfront';
-import { HttpOrigin } from 'aws-cdk-lib/aws-cloudfront-origins';
+import { HttpOrigin, HttpOriginProps } from 'aws-cdk-lib/aws-cloudfront-origins';
 import { AttributeType, BillingMode, ProjectionType, Table } from 'aws-cdk-lib/aws-dynamodb';
 import { Rule, Schedule } from 'aws-cdk-lib/aws-events';
 import { LambdaFunction } from 'aws-cdk-lib/aws-events-targets';
@@ -38,10 +38,11 @@ export type SecretReference = { nameOrArn: string; region: string; grantArn: str
 
 /**
  * One landscape's stack, but for the sign-in (lib/SignIn.ts adds the Shibboleth construct, its CloudFront distribution
- * and host name, which need AWS at synth):
+ * and host name, which need AWS at synth, and sends the API's paths there to the API: lib/ApiBehaviors.ts):
  * - the tables: orgs, roles, access, tokens (with its owner index), rate (TTL), audit (actor index, TTL);
- * - the UI Lambda on a Function URL that only CloudFront may use (origin verification), and its CloudFront origin;
- * - the API Lambda on its own Function URL, no CloudFront, with reserved concurrency; its URL in SSM and an output;
+ * - the UI Lambda and the API Lambda (with reserved concurrency), each on a Function URL that only CloudFront may use
+ *   (origin verification), and their CloudFront origins. Both answer at the host the context names (ORIGIN.subdomain);
+ * - the API's URL, at that host, in SSM and an output;
  * - the refresh Lambda, its daily schedule, and one refresh run after the stack is first created.
  *
  * Secrets are named, never read: the landscape's integration config secret (the fargate stack's: endpoints) and the
@@ -54,8 +55,11 @@ export class ResearchAdminApiStack extends Stack {
   readonly functions: Record<FunctionKind, NodejsFunction>;
   readonly uiFunctionUrl: FunctionUrl;
   readonly apiFunctionUrl: FunctionUrl;
-  /** The UI's origin for CloudFront, sending the origin verification header */
+  /** The UI's and the API's origins for CloudFront, sending the origin verification header */
   readonly uiOrigin: HttpOrigin;
+  readonly apiOrigin: HttpOrigin;
+  /** Where clients find the API: the page's host. It is the JWTs' issuer and audience, so it must not change */
+  readonly apiUrl: string;
   readonly integrationSecret: SecretReference;
   readonly serviceSecret: SecretReference;
 
@@ -64,6 +68,12 @@ export class ResearchAdminApiStack extends Stack {
     const { context, jwtPublicKey, authCookieName } = props;
     this.context = context;
     const { STACK_ID, REGION, TAGS: { Landscape }, LAMBDA = {}, RATE_LIMIT, API_AUTH, REFRESH, ACCESS_CONTACT } = context;
+
+    if (!context.ORIGIN?.subdomain) {
+      throw new Error('The context needs ORIGIN.subdomain: the host name the page and the API are served at');
+    }
+    this.apiUrl = `https://${context.ORIGIN.subdomain}`;
+    const appAuthorization = `${context.ORIGIN.appAuthorization ?? true}`;
 
     this.integrationSecret = this.secretReference(context.INTEGRATION_CONFIG?.secret || defaultIntegrationSecret(Landscape),
       context.INTEGRATION_CONFIG?.region || REGION);
@@ -83,9 +93,16 @@ export class ResearchAdminApiStack extends Stack {
       ROLES_TABLE: t.roles.tableName
     };
 
-    // The API: the token exchange and /api/v1/*. It learns its own URL from its requests (src/handlers/ApiHandler.ts)
+    // Both web Lambdas answer only what comes through CloudFront. The origin verification value is made at each synth,
+    // so each deploy rotates it in the Lambdas' environment and CloudFront's origin headers together (requests may
+    // briefly get 403 while they catch up).
+    const originVerifySecret = `cf-origin-verify-${randomBytes(32).toString('base64url')}`;
+
+    // The API: the token exchange and /api/v1/*
     const api = this.makeFunction('api', 'ApiHandler.ts', LAMBDA.api, { timeoutSeconds: 60, memorySizeMb: 1024 }, {
       ...common,
+      API_URL: this.apiUrl,
+      ORIGIN_VERIFY_SECRET: originVerifySecret,
       ACCESS_TABLE: t.access.tableName,
       TOKENS_TABLE: t.tokens.tableName,
       RATE_TABLE: t.rate.tableName,
@@ -93,21 +110,23 @@ export class ResearchAdminApiStack extends Stack {
       RATE_LIMIT_PER_MINUTE: `${RATE_LIMIT?.requestsPerMinute ?? DEFAULT_REQUESTS_PER_MINUTE}`,
       API_JWT_LIFETIME_MINUTES: `${API_AUTH?.jwtLifetimeMinutes ?? DEFAULT_JWT_LIFETIME_MINUTES}`
     }, LAMBDA.api?.reservedConcurrency ?? DEFAULT_API_RESERVED_CONCURRENCY);
-    // Open to the internet, authenticated by its own tokens; server to server, so no CORS
+    // Authenticated by its own tokens; server to server, so no CORS
     this.apiFunctionUrl = api.addFunctionUrl({ authType: FunctionUrlAuthType.NONE });
+    this.apiOrigin = this.originOf(this.apiFunctionUrl, {
+      // As long as the Lambda may take, up to the longest CloudFront waits without a quota increase
+      readTimeout: Duration.seconds(Math.min(LAMBDA.api?.timeoutSeconds ?? 60, 60)),
+      customHeaders: { 'X-Origin-Verify': originVerifySecret }
+    });
 
-    // The UI: the page and its /api routes, only through CloudFront. The origin verification value is made at each
-    // synth, so each deploy rotates it in the Lambda's environment and CloudFront's origin header together (requests
-    // may briefly get 403 while the two catch up).
-    const originVerifySecret = `cf-origin-verify-${randomBytes(32).toString('base64url')}`;
+    // The UI: the page and its /api routes
     const ui = this.makeFunction('ui', 'UiHandler.ts', LAMBDA.ui, { timeoutSeconds: 30, memorySizeMb: 1024 }, {
       ...common,
       ACCESS_TABLE: t.access.tableName,
       TOKENS_TABLE: t.tokens.tableName,
       AUDIT_TABLE: t.audit.tableName,
-      API_URL: this.apiFunctionUrl.url,
+      API_URL: this.apiUrl,
       ORIGIN_VERIFY_SECRET: originVerifySecret,
-      APP_AUTHORIZATION: `${context.ORIGIN?.appAuthorization ?? true}`,
+      APP_AUTHORIZATION: appAuthorization,
       APP_LOGIN_HEADER: context.APP_LOGIN_HEADER,
       APP_LOGOUT_HEADER: context.APP_LOGOUT_HEADER,
       ...(authCookieName && { AUTH_COOKIE_NAME: authCookieName }),
@@ -115,10 +134,8 @@ export class ResearchAdminApiStack extends Stack {
       ...(ACCESS_CONTACT && { ACCESS_CONTACT })
     });
     this.uiFunctionUrl = ui.addFunctionUrl({ authType: FunctionUrlAuthType.NONE });
-    this.uiOrigin = new HttpOrigin(Fn.select(2, Fn.split('/', this.uiFunctionUrl.url)), {
-      protocolPolicy: OriginProtocolPolicy.HTTPS_ONLY,
-      httpsPort: 443,
-      customHeaders: { 'X-Origin-Verify': originVerifySecret, APP_AUTHORIZATION: `${context.ORIGIN?.appAuthorization ?? true}` }
+    this.uiOrigin = this.originOf(this.uiFunctionUrl, {
+      customHeaders: { 'X-Origin-Verify': originVerifySecret, APP_AUTHORIZATION: appAuthorization }
     });
 
     // The refresh: daily, and once after the stack is first created (asynchronously, so a failure shows in its log
@@ -159,16 +176,21 @@ export class ResearchAdminApiStack extends Stack {
     t.orgs.grantReadWriteData(refresh);
     t.roles.grantReadWriteData(refresh);
 
-    // The API's address, for clients and the tokens tab: fixed only for the life of the function
+    // The API's address, for clients
     new StringParameter(this, 'api-url', {
       parameterName: apiUrlParameterName(STACK_ID, Landscape),
-      stringValue: this.apiFunctionUrl.url,
+      stringValue: this.apiUrl,
       description: `The Research admin API's URL (${Landscape})`
     });
-    new CfnOutput(this, 'ApiUrl', { value: this.apiFunctionUrl.url, description: 'The API (docs/API.md)' });
-    if (context.ORIGIN?.subdomain) {
-      new CfnOutput(this, 'PageUrl', { value: `https://${context.ORIGIN.subdomain}/`, description: 'The page' });
-    }
+    new CfnOutput(this, 'ApiUrl', { value: this.apiUrl, description: 'The API (docs/API.md)' });
+    new CfnOutput(this, 'PageUrl', { value: `https://${context.ORIGIN.subdomain}/`, description: 'The page' });
+  }
+
+  /** A Function URL as a CloudFront origin */
+  private originOf(functionUrl: FunctionUrl, props: HttpOriginProps): HttpOrigin {
+    return new HttpOrigin(Fn.select(2, Fn.split('/', functionUrl.url)), {
+      protocolPolicy: OriginProtocolPolicy.HTTPS_ONLY, httpsPort: 443, ...props
+    });
   }
 
   /** A secret's name or ARN, its region, and the ARN IAM grants (a name matches the six-character suffix) */

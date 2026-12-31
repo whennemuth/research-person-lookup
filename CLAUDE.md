@@ -114,8 +114,10 @@ headings that say so, and don't announce a lookup nobody has decided on. How to 
   Lambdas: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 - **The service's secret is made by its harness before a landscape's first deploy and outlives the stack**; `create`
   never replaces it, since a new audit key makes new masks incomparable with old ones.
-- **The API Lambda learns its own URL from its requests** (`useOwnUrl()` in `src/handlers/ApiHandler.ts`): giving it
-  its Function URL would be a circular reference.
+- **The page and the API share one host, and both Lambdas answer only through CloudFront** (origin verification, first in
+  each handler). `lib/ApiBehaviors.ts` sends each version's paths to the API without the sign-in, over HTTPS only: never
+  give those behaviors the edge functions, a cache or a redirect from HTTP. `API_URL` is that host, and the JWTs' issuer
+  and audience, so a landscape with a new host name refuses the JWTs of the old one.
 - **A landscape's synth needs AWS** (the secret checks, the JWT public key, the Shibboleth construct's checks); the
   example context's doesn't, and leaves the sign-in out. The CDK tests skip bundling (`aws:cdk:bundling-stacks`).
 - Locally, the JWT signing key is made at start-up and tokens live in memory: a restart forgets both.

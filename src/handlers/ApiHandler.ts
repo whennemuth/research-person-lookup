@@ -1,7 +1,9 @@
 /**
  * The API Lambda's handler: the token exchange and every version's routes, authenticated by API tokens and the JWTs
- * exchanged for them, never by the sign-in. Deployed on its own Function URL with no CloudFront; locally, behind the
- * same port as the UI (src/platform/local/LocalServer.ts), without the local sign-in. Server to server only: no CORS.
+ * exchanged for them, never by the sign-in. Deployed, CloudFront sends it the API's paths at the page's host
+ * (lib/ApiBehaviors.ts), and origin verification refuses a request made to its Function URL directly; locally, it is
+ * behind the same port as the UI (src/platform/local/LocalServer.ts), without the local sign-in. Server to server only:
+ * no CORS.
  *
  * - `GET /api/v1/token/{userId}` with `Authorization: Bearer <API token>`: a JWT, as plain text (src/api/Exchange.ts);
  * - with `Authorization: Bearer <JWT>`, checked with the public key alone (no table read): the routes of the versions
@@ -21,8 +23,8 @@ import { ROUTES, TOKEN_PATH } from '../api/Versions';
 import { errorCodeOf, record } from '../audit/Audit';
 import { ROLES, actionsOf } from '../authorization/Roles';
 import { LambdaFunctionUrlEvent, LambdaFunctionUrlResult } from '../platform/handlers/LambdaTypes';
-import { isRunningInLambda } from '../platform/Utils';
-import { API_URL, ServiceProvider } from '../services/ServiceProvider';
+import { verifyOrigin } from '../platform/handlers/OriginVerification';
+import { ServiceProvider } from '../services/ServiceProvider';
 import { TEXT_HEADERS } from './ResponseHeaders';
 import { describe, headerOf, json } from './Responses';
 
@@ -32,24 +34,15 @@ const unauthorized = (error: string, message: string): LambdaFunctionUrlResult =
 const rateLimited = (message: string, retryAfterSeconds: number): LambdaFunctionUrlResult =>
   json(429, { error: 'RATE_LIMITED', message }, { 'Retry-After': `${retryAfterSeconds}` });
 
-/**
- * Deployed, the API Lambda can't be told its own URL (CloudFormation makes the Function URL after the function), so
- * it takes it from its requests: a Function URL event's domainName is the URL's host, set by Lambda, not the caller.
- * The JWTs it issues and checks name it as issuer and audience.
- */
-const useOwnUrl = (event: LambdaFunctionUrlEvent): void => {
-  const host = event.requestContext?.domainName;
-  if (!process.env[API_URL] && isRunningInLambda() && host) {
-    process.env[API_URL] = `https://${host}`;
-  }
-};
-
 export const handler = async (event: LambdaFunctionUrlEvent): Promise<LambdaFunctionUrlResult> => {
+  const direct = verifyOrigin(event);
+  if (direct) {
+    return direct;
+  }
   const path = (event.rawPath || '/').replace(/\/+$/, '') || '/';
   const method = event.requestContext.http.method.toUpperCase();
   try {
     await ServiceProvider.load();
-    useOwnUrl(event);
     const tokenPath = path.match(TOKEN_PATH);
     if (tokenPath) {
       if (method !== 'GET') {

@@ -1,7 +1,10 @@
 import * as cdk from 'aws-cdk-lib/core';
 import { Match, Template } from 'aws-cdk-lib/assertions';
+import { Distribution, LambdaEdgeEventType, ViewerProtocolPolicy, experimental } from 'aws-cdk-lib/aws-cloudfront';
+import { Code, Runtime } from 'aws-cdk-lib/aws-lambda';
 import { IContext } from '../context/IContext';
 import { loadContext } from '../context/loadContext';
+import { addApiBehaviors } from '../lib/ApiBehaviors';
 import { ResearchAdminApiStack } from '../lib/ResearchAdminApiStack';
 import { MAX_STACK_NAME_LENGTH, stackName } from '../lib/StackName';
 import { AUTH_COOKIE_NAME, signInContext } from '../lib/SignIn';
@@ -11,7 +14,7 @@ import { BU_NameTagAspect, TaggingAspect } from '../lib/Tagging';
  * The stack without its sign-in (lib/SignIn.ts needs AWS at synth), from the example context, with bundling skipped so
  * each synth takes a moment rather than esbuild's seconds.
  */
-const synth = (overrides: Partial<IContext> = {}, props: { jwtPublicKey?: string } = {}): { stack: ResearchAdminApiStack; template: Template } => {
+const newStack = (overrides: Partial<IContext> = {}, props: { jwtPublicKey?: string } = {}): ResearchAdminApiStack => {
   const context = signInContext({ ...loadContext('no-such-landscape').context, ...overrides });
   const app = new cdk.App({ context: { 'aws:cdk:bundling-stacks': [] } });
   const stack = new ResearchAdminApiStack(app, stackName(context), {
@@ -19,6 +22,11 @@ const synth = (overrides: Partial<IContext> = {}, props: { jwtPublicKey?: string
   });
   const tags = Object.fromEntries(Object.entries(context.TAGS).filter(([, value]) => value)) as { [key: string]: string };
   new TaggingAspect(stack, tags).applyTags({ aspect: new BU_NameTagAspect(tags) });
+  return stack;
+};
+
+const synth = (...how: Parameters<typeof newStack>): { stack: ResearchAdminApiStack; template: Template } => {
+  const stack = newStack(...how);
   return { stack, template: Template.fromStack(stack) };
 };
 
@@ -92,8 +100,8 @@ describe('a landscape\'s stack', () => {
     template.resourceCountIs('AWS::Lambda::Url', 2);
     template.allResourcesProperties('AWS::Lambda::Url', { AuthType: 'NONE' });
     template.hasResourceProperties('AWS::Lambda::Function', { FunctionName: 'res-admin-api-example-api', ReservedConcurrentExecutions: 10 });
-    template.hasResourceProperties('AWS::SSM::Parameter', { Name: '/res-admin-api/example/api-url' });
-    template.hasOutput('ApiUrl', {});
+    template.hasResourceProperties('AWS::SSM::Parameter', { Name: '/res-admin-api/example/api-url', Value: 'https://example.api.research-test.bu.edu' });
+    template.hasOutput('ApiUrl', { Value: 'https://example.api.research-test.bu.edu' });
   });
 
   it('names the secrets to the Lambdas, and never holds a key', () => {
@@ -111,13 +119,19 @@ describe('a landscape\'s stack', () => {
     expect(JSON.stringify(template.toJSON())).not.toMatch(/PRIVATE KEY/);
   });
 
-  it('gives the UI what the sign-in needs, and the API URL', () => {
+  it('tells both web Lambdas the API\'s URL, at the page\'s host, and what CloudFront sends to be let in', () => {
+    const [ui, api] = ['ui', 'api'].map(kind => environmentOf(template, `res-admin-api-example-${kind}`));
+    expect([ui.API_URL, api.API_URL]).toEqual(Array(2).fill('https://example.api.research-test.bu.edu'));
+    expect(api.ORIGIN_VERIFY_SECRET).toMatch(/^cf-origin-verify-.{43}$/);
+    expect(ui.ORIGIN_VERIFY_SECRET).toBe(api.ORIGIN_VERIFY_SECRET);
+  });
+
+  it('gives the UI what the sign-in needs', () => {
     const environment = environmentOf(template, 'res-admin-api-example-ui');
     expect(environment).toMatchObject({
       AUTH_COOKIE_NAME: AUTH_COOKIE_NAME, APP_LOGIN_HEADER: 'SHIB-HANDLER', APP_LOGOUT_HEADER: 'SHIB-IDP-LOGOUT', APP_AUTHORIZATION: 'true',
       JWT_PUBLIC_KEY: expect.stringContaining('PUBLIC KEY'), ORIGIN_VERIFY_SECRET: expect.stringMatching(/^cf-origin-verify-/)
     });
-    expect(JSON.stringify(environment.API_URL)).toContain('FunctionUrl');
   });
 
   it('grants each Lambda the secrets by name, and only the tables it uses', () => {
@@ -163,6 +177,66 @@ describe('a landscape\'s stack', () => {
     template.hasResourceProperties('AWS::DynamoDB::Table', {
       Tags: Match.arrayWith([{ Key: 'Landscape', Value: 'example' }, { Key: 'Service', Value: 'research-administration' }])
     });
+  });
+});
+
+describe('the API at the page\'s host', () => {
+  /** The stack with a stand-in for the Shibboleth construct's distribution: an edge function on the page's behavior */
+  const distributionOf = (overrides: Partial<IContext> = {}) => {
+    const stack = newStack(overrides);
+    const edge = new experimental.EdgeFunction(stack, 'edge', {
+      runtime: Runtime.NODEJS_22_X, handler: 'index.handler', code: Code.fromInline('exports.handler = async () => {}')
+    });
+    const distribution = new Distribution(stack, 'distribution', {
+      defaultBehavior: {
+        origin: stack.uiOrigin,
+        edgeLambdas: [{ functionVersion: edge.currentVersion, eventType: LambdaEdgeEventType.ORIGIN_REQUEST }],
+        viewerProtocolPolicy: ViewerProtocolPolicy.REDIRECT_TO_HTTPS
+      }
+    });
+    addApiBehaviors(distribution, stack.apiOrigin);
+    const template = Template.fromStack(stack);
+    const { DistributionConfig: config } = Object.values(template.findResources('AWS::CloudFront::Distribution'))[0].Properties;
+    const originOf = (behavior: any) => config.Origins.find((origin: any) => origin.Id === behavior.TargetOriginId);
+    return { stack, template, config, originOf };
+  };
+
+  it('is one behavior a version, with no sign-in, no cache and no plain HTTP, in front of the API Lambda', () => {
+    const { stack, template, config, originOf } = distributionOf();
+    expect(config.CacheBehaviors.map((behavior: any) => behavior.PathPattern)).toEqual(['/api/v1/*']);
+    const [behavior] = config.CacheBehaviors;
+    expect(config.DefaultCacheBehavior.LambdaFunctionAssociations).toHaveLength(1);
+    expect(behavior).not.toHaveProperty('LambdaFunctionAssociations');
+    expect(behavior).not.toHaveProperty('FunctionAssociations');
+    expect(behavior).toMatchObject({
+      ViewerProtocolPolicy: 'https-only',
+      AllowedMethods: expect.arrayContaining(['GET', 'HEAD', 'POST', 'DELETE']),
+      // AWS's managed policies: CachingDisabled, AllViewerExceptHostHeader
+      CachePolicyId: '4135ea2d-6df8-44a3-9df3-4b5a84be39ad',
+      OriginRequestPolicyId: 'b689b0a8-53d0-40ab-baf2-68738e2966ac'
+    });
+
+    const origin = originOf(behavior);
+    const urlId = stack.getLogicalId(stack.apiFunctionUrl.node.defaultChild as cdk.CfnElement);
+    expect(JSON.stringify(origin.DomainName)).toContain(urlId);
+    expect(originOf(config.DefaultCacheBehavior).Id).not.toBe(origin.Id);
+    expect(origin.CustomOriginConfig).toMatchObject({ OriginProtocolPolicy: 'https-only', OriginReadTimeout: 60 });
+    expect(origin.OriginCustomHeaders).toEqual([
+      { HeaderName: 'X-Origin-Verify', HeaderValue: environmentOf(template, 'res-admin-api-example-api').ORIGIN_VERIFY_SECRET }
+    ]);
+  });
+
+  it('waits as long as the API Lambda may take, but no longer than CloudFront can', () => {
+    const waits = (timeoutSeconds: number) => {
+      const { config, originOf } = distributionOf({ LAMBDA: { api: { timeoutSeconds } } });
+      return originOf(config.CacheBehaviors[0]).CustomOriginConfig.OriginReadTimeout;
+    };
+    expect([45, 300].map(waits)).toEqual([45, 60]);
+  });
+
+  it('needs a host name in the context', () => {
+    const { ORIGIN } = loadContext('no-such-landscape').context;
+    expect(() => newStack({ ORIGIN: { ...ORIGIN!, subdomain: undefined } as IContext['ORIGIN'] })).toThrow(/ORIGIN.subdomain/);
   });
 });
 

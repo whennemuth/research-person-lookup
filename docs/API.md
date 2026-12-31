@@ -40,16 +40,16 @@ What you need:
 
 1. **A role.** An Admin of the service gives you `ApiUser`, which lets you issue API tokens. (`Searcher` uses the web
    page's search only.)
-2. **The API's URL.** The web page's **API tokens** tab shows it. It is the API Lambda's own Function URL
-   (`https://<id>.lambda-url.<region>.on.aws`), which changes only if the function is replaced. Each landscape has its
-   own. A program with AWS access to the account can also read it from the SSM parameter
+2. **The API's URL.** It is the web page's host, `https://<landscape>.api.research-test.bu.edu`, and the page's **API
+   tokens** tab shows it. Each landscape has its own. Use `https://`: a plain `http://` request is refused, not
+   redirected. A program with AWS access to the account can also read the URL from the SSM parameter
    `/res-admin-api/<landscape>/api-url`.
 3. **An API token.** Issue one on the API tokens tab, with a label saying what it's for and, if you like, an expiry
    date. The token (`raa_<tokenId>_<secret>`) is shown **once**: copy it into your program's secrets. The service keeps
    only a hash of it. You may hold up to 10 active tokens. To rotate one, issue a new one, switch to it, then revoke the
    old one.
 
-The API is for programs, server to server: it sends no CORS headers, so a browser page can't call it.
+The API is for programs, server to server: it sends no CORS headers, so a page of another site can't call it.
 
 ## The token exchange
 
@@ -74,7 +74,7 @@ const jwt = await new AuthToken({
   authMethod: 'externalToken',
   externalToken: process.env.LOOKUP_API_TOKEN!,   // raa_...
   userId: 'porky',                                // the token owner's buPrincipal
-  baseUrl: 'https://<id>.lambda-url.us-east-2.on.aws',
+  baseUrl: 'https://<landscape>.api.research-test.bu.edu',
   loginSvcPath: '/api/v1/token/'
 }).authenticate();
 ```

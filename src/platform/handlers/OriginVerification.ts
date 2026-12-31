@@ -1,7 +1,7 @@
 /**
  * Adapted from the fargate dashboard's src/handlers/OriginVerification.ts (integration-huron-person-fargate/
- * dashboard/): the UI Lambda answers only requests that came through its CloudFront distribution, which adds the
- * X-Origin-Verify header with a secret the Lambda knows (ORIGIN_VERIFY_SECRET). A function instead of the dashboard's
+ * dashboard/): the UI and API Lambdas answer only requests that came through their CloudFront distribution, which adds
+ * the X-Origin-Verify header with a secret the Lambdas know (ORIGIN_VERIFY_SECRET). A function instead of the dashboard's
  * class, with this service's JSON headers, and a refused header is no longer logged in part. Outside Lambda (the local
  * server, tests) there is no CloudFront, so every request passes.
  */

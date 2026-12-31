@@ -129,7 +129,8 @@ bump. Replace the copy only when a version is released.
 **Starting v2**, only when a change can't be made without breaking v1's clients:
 
 1. Copy `v1/` to `v2/` and change the copy. Start its `DOCUMENT_VERSION` at `2.0.0`.
-2. Add it to `Versions.ts`. The token exchange then answers under `/api/v2` too.
+2. Add it to `Versions.ts`. The token exchange then answers under `/api/v2` too, and the next deploy has CloudFront send
+   `/api/v2/*` to the API (`lib/ApiBehaviors.ts`).
 3. Leave v1's contract tests alone: that they still pass shows that v1 hasn't changed.
 4. Record the version with each audited search, so it is known who still uses v1.
 5. Choose which version the page uses (the imports of `src/handlers/UiHandler.ts`), and offer both specifications on
