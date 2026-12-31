@@ -366,6 +366,12 @@ error codes are keyed by the code's types, so a mismatch fails the build, and te
 handler's, its search parameters with what the search accepts, and its answers with real ones. To add a route, add it to
 `ROUTES` in `src/handlers/ApiHandler.ts` and to the document's `paths`.
 
+**Two tests guard version 1's clients** (`test/api/v1/`). `Contract.test.ts` sends the API about 100 requests on the
+sample data and compares each whole answer with the one saved in `ContractAnswers.json`, so a change in who is found
+fails it as surely as a renamed field. `Released.test.ts` fails when the specification differs from the last one released
+(`ReleasedOpenApi.json`) and `DOCUMENT_VERSION` wasn't raised. Each says in its first comment when and how to save its
+file again.
+
 [docs/API.md](docs/API.md) is the guide for client developers: getting access, how a search works and its limits.
 
 ## The audit trail

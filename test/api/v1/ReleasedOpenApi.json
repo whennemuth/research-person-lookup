@@ -1,0 +1,1229 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Research person lookup API",
+    "version": "1.0.0",
+    "description": "Find BU people by BUID, email, name, unit, person type or Huron role, from a program. The service stores no person data: each search asks the BU source (CDM) or Huron as it is made.\n\nAn **API token** is issued on this service's web page. Exchange it for a **JWT**, and send the JWT with every other request.\n\nThe API is for programs, server to server: it sends no CORS headers, so a browser page can't call it.\n\nEach API token may make 60 requests a minute, exchanges and calls alike, unless the landscape sets another limit.\n\nEvery refusal or failure is JSON, `{ \"error\": \"<code>\", \"message\": \"<what to do>\" }`. A message names the parameter at fault, never the value sent. An unknown path answers `404 NOT_FOUND`, and a method a path doesn't serve `405 METHOD_NOT_ALLOWED`."
+  },
+  "servers": [
+    {
+      "url": "https://api.example.edu",
+      "description": "This landscape's API"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Access",
+      "description": "Trade an API token for a JWT"
+    },
+    {
+      "name": "People",
+      "description": "Search for people"
+    },
+    {
+      "name": "Picklists",
+      "description": "Huron's units and roles, to search by. Refreshed from Huron daily"
+    }
+  ],
+  "paths": {
+    "/api/v1/token/{userId}": {
+      "get": {
+        "operationId": "exchangeToken",
+        "tags": [
+          "Access"
+        ],
+        "summary": "Exchange an API token for a JWT",
+        "description": "The JWT lasts 60 minutes, unless the landscape sets another lifetime, and never past the API token's own expiry. Get a new one when a call answers `401 INVALID_JWT`.\n\nA revoked API token can't be exchanged, but JWTs it was already exchanged for work until they expire.\n\nThe answer has the shape of Huron's external-token exchange, so integration-huron-person's `AuthToken` can make it.\n\n```bash\ncurl -H \"Authorization: Bearer <API token>\" https://api.example.edu/api/v1/token/<your buPrincipal>\n```",
+        "security": [
+          {
+            "apiToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "porky",
+            "description": "The API token's owner: their buPrincipal, or `<buPrincipal>@bu.edu`"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The JWT itself, as plain text",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "eyJhbGciOiJFUzI1NiIs..."
+              }
+            }
+          },
+          "401": {
+            "description": "The exchange was refused\n\n- `INVALID_TOKEN`: the API token is malformed, unknown or wrong. No more is said\n- `TOKEN_REVOKED`: the token was revoked\n- `TOKEN_EXPIRED`: the token is past its expiry\n- `WRONG_USER`: the path names someone other than the token's owner\n- `NO_API_ROLE`: the owner no longer holds a role that issues API tokens. Their tokens work again if it is given back",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "error": {
+                          "type": "string",
+                          "enum": [
+                            "INVALID_TOKEN",
+                            "TOKEN_REVOKED",
+                            "TOKEN_EXPIRED",
+                            "WRONG_USER",
+                            "NO_API_ROLE"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Over the rate limit\n\n- `RATE_LIMITED`: wait the seconds `Retry-After` gives",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "error": {
+                          "type": "string",
+                          "enum": [
+                            "RATE_LIMITED"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The service failed\n\n- `FAILED`: the service failed: try again, and tell its Admins if it lasts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "error": {
+                          "type": "string",
+                          "enum": [
+                            "FAILED"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/people/search": {
+      "post": {
+        "operationId": "searchPeople",
+        "tags": [
+          "People"
+        ],
+        "summary": "Search for people",
+        "description": "Every parameter given narrows the search, but for `roles`, which match any one of them. Give at least one of `sourceIdentifier`, `email`, `firstName`, `lastName`, `orgId`, `orgName` or `roles`.\n\nWith a `sourceIdentifier` that finds someone, the other parameters are ignored. **Only a search by `sourceIdentifier` reaches the BU source**: every other one asks Huron, and finds only people who are in Huron.\n\nA search that finds one person answers their details; any other, a page of summaries (as does one split into several Huron queries, even for one person). For a whole list, search again with each answer's `cursor` until there is none.\n\nIt is a POST so that no name or email lands in a URL, or a log of URLs.\n\n```bash\ncurl -X POST https://api.example.edu/api/v1/people/search \\\n     -H \"Authorization: Bearer <JWT>\" -H \"Content-Type: application/json\" \\\n     -d '{\"lastName\":\"Duck\",\"personType\":\"employee\"}'\n```",
+        "security": [
+          {
+            "jwt": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SearchRequest"
+              },
+              "examples": {
+                "buid": {
+                  "summary": "One person, by BUID",
+                  "value": {
+                    "sourceIdentifier": "U90000001"
+                  }
+                },
+                "name": {
+                  "summary": "By last name and person type",
+                  "value": {
+                    "lastName": "Duck",
+                    "personType": "employee"
+                  }
+                },
+                "unit": {
+                  "summary": "A unit and those below it, by role",
+                  "value": {
+                    "orgId": "10000010",
+                    "includeSubUnits": true,
+                    "roles": [
+                      "Principal Investigator"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "One person's details, or a page of people (none, if no one matches)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/OnePerson"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PeoplePage"
+                    }
+                  ]
+                },
+                "examples": {
+                  "one": {
+                    "summary": "One person",
+                    "value": {
+                      "source": "cdm",
+                      "display": {
+                        "sourceIdentifier": "U90000001",
+                        "firstName": "Bugs",
+                        "lastName": "Bunny",
+                        "email": "bugs.bunny@acme.example",
+                        "title": "Professor of Slapstick",
+                        "personType": "employee",
+                        "organization": {
+                          "id": "10000011",
+                          "name": "Department of Slapstick",
+                          "hrn": "hrn:hrs:orgs:10000011"
+                        }
+                      },
+                      "person": {
+                        "...": "the whole record, as CDM holds it"
+                      }
+                    }
+                  },
+                  "several": {
+                    "summary": "A page of people",
+                    "value": {
+                      "people": [
+                        {
+                          "sourceIdentifier": "U90000002",
+                          "hrn": "hrn:hrs:persons:daffy",
+                          "firstName": "Daffy",
+                          "lastName": "Duck",
+                          "email": "daffy.duck@acme.example",
+                          "title": "Lecturer",
+                          "personType": "employee",
+                          "organization": {
+                            "id": "10000012",
+                            "name": "Department of Voice Acting",
+                            "hrn": "hrn:hrs:orgs:10000012"
+                          },
+                          "active": true
+                        }
+                      ],
+                      "total": 132,
+                      "cursor": "eyJm...",
+                      "truncated": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The search was refused\n\n- `INVALID_SEARCH`: a parameter is malformed or unknown, or the combination isn't allowed (nothing given, `personType` alone, `orgId` with `orgName`)\n- `UNKNOWN_ORG`: the unit isn't in the list\n- `AMBIGUOUS_ORG`: `orgName` names several units: give `orgId`\n- `UNKNOWN_ROLE`: a role isn't in the list\n- `TOO_BROAD`: the search would take too many Huron queries: give fewer roles, or a smaller unit\n- `BAD_CURSOR`: the cursor is malformed, or came from a search with other parameters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "error": {
+                          "type": "string",
+                          "enum": [
+                            "INVALID_SEARCH",
+                            "UNKNOWN_ORG",
+                            "AMBIGUOUS_ORG",
+                            "UNKNOWN_ROLE",
+                            "TOO_BROAD",
+                            "BAD_CURSOR"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No JWT, or one refused\n\n- `NO_TOKEN`: no JWT was sent\n- `INVALID_JWT`: the JWT is expired, altered or not this service's: exchange the API token again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "error": {
+                          "type": "string",
+                          "enum": [
+                            "NO_TOKEN",
+                            "INVALID_JWT"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed\n\n- `FORBIDDEN`: the roles in the JWT don't allow this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "error": {
+                          "type": "string",
+                          "enum": [
+                            "FORBIDDEN"
+                          ]
+                        },
+                        "action": {
+                          "type": "string",
+                          "description": "What the roles don't allow",
+                          "example": "people:search"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Over the rate limit\n\n- `RATE_LIMITED`: wait the seconds `Retry-After` gives",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "error": {
+                          "type": "string",
+                          "enum": [
+                            "RATE_LIMITED"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The service failed\n\n- `FAILED`: the service failed: try again, and tell its Admins if it lasts\n- `SEARCH_FAILED`: the search failed: try again, and tell the service's Admins if it lasts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "error": {
+                          "type": "string",
+                          "enum": [
+                            "FAILED",
+                            "SEARCH_FAILED"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "CDM or Huron didn't answer\n\n- `SOURCE_ERROR`: try again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "error": {
+                          "type": "string",
+                          "enum": [
+                            "SOURCE_ERROR"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/orgs": {
+      "get": {
+        "operationId": "listUnits",
+        "tags": [
+          "Picklists"
+        ],
+        "summary": "List the units",
+        "description": "Every unit Huron holds, for a search's `orgId` or `orgName`.\n\n```bash\ncurl -H \"Authorization: Bearer <JWT>\" https://api.example.edu/api/v1/orgs\n```",
+        "security": [
+          {
+            "jwt": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The `ETag` of the list you hold: if it hasn't changed, the answer is `304` with no body"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The list, sorted by name",
+            "headers": {
+              "ETag": {
+                "description": "The list's version",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "orgs"
+                  ],
+                  "properties": {
+                    "orgs": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/UnitEntry"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "The list you hold is current"
+          },
+          "401": {
+            "description": "No JWT, or one refused\n\n- `NO_TOKEN`: no JWT was sent\n- `INVALID_JWT`: the JWT is expired, altered or not this service's: exchange the API token again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "error": {
+                          "type": "string",
+                          "enum": [
+                            "NO_TOKEN",
+                            "INVALID_JWT"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed\n\n- `FORBIDDEN`: the roles in the JWT don't allow this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "error": {
+                          "type": "string",
+                          "enum": [
+                            "FORBIDDEN"
+                          ]
+                        },
+                        "action": {
+                          "type": "string",
+                          "description": "What the roles don't allow",
+                          "example": "people:search"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Over the rate limit\n\n- `RATE_LIMITED`: wait the seconds `Retry-After` gives",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "error": {
+                          "type": "string",
+                          "enum": [
+                            "RATE_LIMITED"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The service failed\n\n- `FAILED`: the service failed: try again, and tell its Admins if it lasts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "error": {
+                          "type": "string",
+                          "enum": [
+                            "FAILED"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The list could not be read\n\n- `LISTS_UNAVAILABLE`: try again, and tell the service's Admins if it lasts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "error": {
+                          "type": "string",
+                          "enum": [
+                            "LISTS_UNAVAILABLE"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/roles": {
+      "get": {
+        "operationId": "listRoles",
+        "tags": [
+          "Picklists"
+        ],
+        "summary": "List Huron's roles",
+        "description": "Every role Huron holds, for a search's `roles`.\n\n```bash\ncurl -H \"Authorization: Bearer <JWT>\" https://api.example.edu/api/v1/roles\n```",
+        "security": [
+          {
+            "jwt": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The `ETag` of the list you hold: if it hasn't changed, the answer is `304` with no body"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The list, sorted by name",
+            "headers": {
+              "ETag": {
+                "description": "The list's version",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "roles"
+                  ],
+                  "properties": {
+                    "roles": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/RoleEntry"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "The list you hold is current"
+          },
+          "401": {
+            "description": "No JWT, or one refused\n\n- `NO_TOKEN`: no JWT was sent\n- `INVALID_JWT`: the JWT is expired, altered or not this service's: exchange the API token again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "error": {
+                          "type": "string",
+                          "enum": [
+                            "NO_TOKEN",
+                            "INVALID_JWT"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed\n\n- `FORBIDDEN`: the roles in the JWT don't allow this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "error": {
+                          "type": "string",
+                          "enum": [
+                            "FORBIDDEN"
+                          ]
+                        },
+                        "action": {
+                          "type": "string",
+                          "description": "What the roles don't allow",
+                          "example": "people:search"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Over the rate limit\n\n- `RATE_LIMITED`: wait the seconds `Retry-After` gives",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "error": {
+                          "type": "string",
+                          "enum": [
+                            "RATE_LIMITED"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The service failed\n\n- `FAILED`: the service failed: try again, and tell its Admins if it lasts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "error": {
+                          "type": "string",
+                          "enum": [
+                            "FAILED"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The list could not be read\n\n- `LISTS_UNAVAILABLE`: try again, and tell the service's Admins if it lasts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "error": {
+                          "type": "string",
+                          "enum": [
+                            "LISTS_UNAVAILABLE"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "apiToken": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "rpl_<id>_<secret>",
+        "description": "The API token, for the exchange only"
+      },
+      "jwt": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "The JWT from the exchange"
+      }
+    },
+    "schemas": {
+      "SearchRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "sourceIdentifier": {
+            "type": "string",
+            "pattern": "^[Uu]\\d{8}$",
+            "description": "A BUID: `U` and eight digits",
+            "example": "U90000001"
+          },
+          "personid": {
+            "type": "string",
+            "pattern": "^[Uu]\\d{8}$",
+            "description": "Another name for `sourceIdentifier`: give one of them"
+          },
+          "email": {
+            "type": "string",
+            "maxLength": 254,
+            "pattern": "^[^\\s@]+@[^\\s@]+$",
+            "description": "A whole email address",
+            "example": "bugs.bunny@acme.example"
+          },
+          "firstName": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "A whole first name (case doesn't matter)"
+          },
+          "lastName": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "A whole last name (case doesn't matter)",
+            "example": "Bunny"
+          },
+          "orgId": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "A unit, by its BU code. Matches a person's primary, secondary or additional unit",
+            "example": "10000011"
+          },
+          "orgName": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "A unit, by its whole name, as `GET /api/v1/orgs` lists it. Give `orgId` or `orgName`, not both"
+          },
+          "personType": {
+            "type": "string",
+            "enum": [
+              "employee",
+              "student",
+              "affiliate"
+            ],
+            "description": "Refused alone: it would match most of BU. `employee` misses the few people Huron holds no title for"
+          },
+          "roles": {
+            "description": "Huron roles, by name or `hrn`, as `GET /api/v1/roles` lists them: people holding **any** of them. One, or a list of up to 5",
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 5
+              }
+            ],
+            "example": [
+              "Principal Investigator"
+            ]
+          },
+          "includeInactive": {
+            "type": "boolean",
+            "default": false,
+            "description": "Also people Huron marks inactive"
+          },
+          "includeSubUnits": {
+            "type": "boolean",
+            "default": false,
+            "description": "Also people whose primary unit is below the unit given: goes with `orgId` or `orgName`"
+          },
+          "pageSize": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200,
+            "default": 100,
+            "description": "People a page"
+          },
+          "cursor": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The previous page's `cursor`, with the same parameters, for the next page"
+          }
+        }
+      },
+      "OnePerson": {
+        "type": "object",
+        "required": [
+          "source",
+          "display"
+        ],
+        "properties": {
+          "source": {
+            "type": "string",
+            "enum": [
+              "cdm",
+              "huron"
+            ],
+            "description": "Where the person was found: the BU source (CDM), or Huron"
+          },
+          "display": {
+            "$ref": "#/components/schemas/PersonDetails"
+          },
+          "person": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "The whole record, as CDM or Huron holds it (`source` says which, and their shapes differ). Only for an `ApiUser` or `Admin`"
+          }
+        }
+      },
+      "PeoplePage": {
+        "type": "object",
+        "required": [
+          "people",
+          "truncated"
+        ],
+        "properties": {
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PersonSummary"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "How many people match. Absent when the search was split into several Huron queries (a unit with several roles, or many sub-units), whose results may overlap"
+          },
+          "cursor": {
+            "type": "string",
+            "description": "Send it back, with the same parameters, for the next page. Absent on the last page"
+          },
+          "truncated": {
+            "type": "boolean",
+            "description": "Whether more people match than the 2,000 a search serves: narrow the search for the rest"
+          }
+        }
+      },
+      "PersonDetails": {
+        "type": "object",
+        "description": "A field that isn't known is left out",
+        "required": [
+          "personType"
+        ],
+        "properties": {
+          "sourceIdentifier": {
+            "type": "string",
+            "description": "The person's BUID",
+            "example": "U90000001"
+          },
+          "firstName": {
+            "type": "string",
+            "description": "First name",
+            "example": "Bugs"
+          },
+          "middleName": {
+            "type": "string",
+            "description": "Middle name"
+          },
+          "lastName": {
+            "type": "string",
+            "description": "Last name",
+            "example": "Bunny"
+          },
+          "email": {
+            "type": "string",
+            "description": "Email address",
+            "example": "bugs.bunny@acme.example"
+          },
+          "title": {
+            "type": "string",
+            "description": "Title",
+            "example": "Professor of Slapstick"
+          },
+          "personType": {
+            "type": "string",
+            "enum": [
+              "employee",
+              "student",
+              "affiliate"
+            ],
+            "description": "From the person's title: `Student` is a student, `University Affiliate` an affiliate, anything else (or no title) an employee"
+          },
+          "organization": {
+            "$ref": "#/components/schemas/Unit"
+          },
+          "secondaryUnit": {
+            "$ref": "#/components/schemas/Unit"
+          },
+          "additionalUnit": {
+            "$ref": "#/components/schemas/Unit"
+          },
+          "employer": {
+            "$ref": "#/components/schemas/Unit"
+          },
+          "active": {
+            "type": "boolean",
+            "description": "Huron's active flag. Absent when the person was found in CDM, which has none"
+          }
+        }
+      },
+      "PersonSummary": {
+        "type": "object",
+        "description": "A field that isn't known is left out",
+        "required": [
+          "personType"
+        ],
+        "properties": {
+          "sourceIdentifier": {
+            "type": "string",
+            "description": "The person's BUID",
+            "example": "U90000001"
+          },
+          "firstName": {
+            "type": "string",
+            "description": "First name",
+            "example": "Bugs"
+          },
+          "middleName": {
+            "type": "string",
+            "description": "Middle name"
+          },
+          "lastName": {
+            "type": "string",
+            "description": "Last name",
+            "example": "Bunny"
+          },
+          "email": {
+            "type": "string",
+            "description": "Email address",
+            "example": "bugs.bunny@acme.example"
+          },
+          "title": {
+            "type": "string",
+            "description": "Title",
+            "example": "Professor of Slapstick"
+          },
+          "personType": {
+            "type": "string",
+            "enum": [
+              "employee",
+              "student",
+              "affiliate"
+            ],
+            "description": "From the person's title: `Student` is a student, `University Affiliate` an affiliate, anything else (or no title) an employee"
+          },
+          "hrn": {
+            "type": "string",
+            "description": "Huron's name for the person",
+            "example": "hrn:hrs:persons:bugs"
+          },
+          "organization": {
+            "$ref": "#/components/schemas/Unit"
+          },
+          "active": {
+            "type": "boolean",
+            "description": "Huron's active flag"
+          }
+        }
+      },
+      "Unit": {
+        "type": "object",
+        "description": "A unit, with what is known of it",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The unit's BU code",
+            "example": "10000011"
+          },
+          "name": {
+            "type": "string",
+            "description": "The unit's name",
+            "example": "Department of Slapstick"
+          },
+          "hrn": {
+            "type": "string",
+            "description": "Huron's name for the unit",
+            "example": "hrn:hrs:orgs:10000011"
+          }
+        }
+      },
+      "UnitEntry": {
+        "type": "object",
+        "required": [
+          "id",
+          "hrn",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The unit's BU code: a search's `orgId`",
+            "example": "10000011"
+          },
+          "hrn": {
+            "type": "string",
+            "description": "Huron's name for the unit",
+            "example": "hrn:hrs:orgs:10000011"
+          },
+          "name": {
+            "type": "string",
+            "description": "The unit's name: a search's `orgName`",
+            "example": "Department of Slapstick"
+          },
+          "parentHrn": {
+            "type": "string",
+            "description": "The `hrn` of the unit above it. Absent at the top"
+          },
+          "active": {
+            "type": "boolean",
+            "description": "Huron's active flag"
+          }
+        }
+      },
+      "RoleEntry": {
+        "type": "object",
+        "required": [
+          "hrn",
+          "name"
+        ],
+        "properties": {
+          "hrn": {
+            "type": "string",
+            "description": "Huron's name for the role",
+            "example": "hrn:hrs:lists:roles/pi"
+          },
+          "name": {
+            "type": "string",
+            "description": "The role's name: a search's `roles` take this or the `hrn`",
+            "example": "Principal Investigator"
+          },
+          "description": {
+            "type": "string",
+            "description": "What the role is"
+          }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "required": [
+          "error",
+          "message"
+        ],
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "What went wrong, as a code"
+          },
+          "message": {
+            "type": "string",
+            "description": "What went wrong, and what to do"
+          }
+        }
+      }
+    }
+  }
+}

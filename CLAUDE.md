@@ -90,6 +90,9 @@ the checks are in [README.md](README.md); read the section you need. Workspace-w
 - **`src/api/OpenApi.ts` is the API's specification** (the page's API tab): change it with the API's routes, parameters,
   answers or errors. The build and `test/api/OpenApi.test.ts` catch most drift, but not its prose. `docs/API.md` is the
   client developers' guide: how to get access and how a search works, never the parameters or codes again.
+- **A failure in `test/api/v1/` means version 1's clients would see a difference**: don't save the answers again
+  (`RECORD_CONTRACT`) to make it pass unless the change is meant and breaks no client, and tell the user what changed.
+  `ReleasedOpenApi.json` is saved again (`RECORD_RELEASE`) only at a release.
 - **Never keep or log an API token's secret**: only its SHA-256 hash is stored, and the token is answered once.
 - **The context names secrets, never their values**: no key or credential in a template, a Lambda's environment or
   `cdk.out`. The Lambdas read the service's secret and the integration config secret when they start

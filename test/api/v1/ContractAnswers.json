@@ -1,0 +1,3701 @@
+{
+  "finds a person in CDM, by BUID": {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/people/search",
+      "roles": [
+        "Searcher"
+      ],
+      "body": {
+        "sourceIdentifier": "U90000001"
+      }
+    },
+    "answer": {
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "body": {
+        "source": "cdm",
+        "display": {
+          "sourceIdentifier": "U90000001",
+          "firstName": "Bugs",
+          "lastName": "Bunny",
+          "email": "bugs.bunny@acme.example",
+          "title": "Professor of Slapstick",
+          "personType": "employee",
+          "organization": {
+            "id": "10000011",
+            "name": "Department of Slapstick",
+            "hrn": "hrn:hrs:orgs:sample-10000011"
+          },
+          "employer": {
+            "id": "10000011",
+            "name": "Department of Slapstick",
+            "hrn": "hrn:hrs:orgs:sample-10000011"
+          }
+        }
+      }
+    }
+  },
+  "finds a person in CDM, whole, for an ApiUser": {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/people/search",
+      "roles": [
+        "ApiUser"
+      ],
+      "body": {
+        "sourceIdentifier": "U90000001"
+      }
+    },
+    "answer": {
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "body": {
+        "source": "cdm",
+        "display": {
+          "sourceIdentifier": "U90000001",
+          "firstName": "Bugs",
+          "lastName": "Bunny",
+          "email": "bugs.bunny@acme.example",
+          "title": "Professor of Slapstick",
+          "personType": "employee",
+          "organization": {
+            "id": "10000011",
+            "name": "Department of Slapstick",
+            "hrn": "hrn:hrs:orgs:sample-10000011"
+          },
+          "employer": {
+            "id": "10000011",
+            "name": "Department of Slapstick",
+            "hrn": "hrn:hrs:orgs:sample-10000011"
+          }
+        },
+        "person": {
+          "personid": "U90000001",
+          "personBasic": {
+            "names": [
+              {
+                "source": "SAP",
+                "nameType": "PRI",
+                "firstName": "Bugs",
+                "middleName": "",
+                "lastName": "Bunny",
+                "fullName": "Bunny, Bugs",
+                "effectiveDate": "20240104"
+              }
+            ]
+          },
+          "personDetails": {
+            "affiliation": [
+              "employee"
+            ],
+            "account": [
+              {
+                "name": "BBUNNY",
+                "source": "SAP"
+              }
+            ]
+          },
+          "email": [
+            {
+              "type": "university",
+              "address": "bugs.bunny@acme.example",
+              "source": "PersonRegistryVDS"
+            }
+          ],
+          "employeeInfo": {
+            "positions": [
+              {
+                "positionInfo": {
+                  "BasicData": {
+                    "mainPernrIndicator": "Y",
+                    "position": {
+                      "code": "50000001",
+                      "description": "Professor of Slapstick",
+                      "shortDescription": "Professor of Slapstick"
+                    },
+                    "percentTime": "100",
+                    "sapEmpStatus": {
+                      "code": "3",
+                      "description": "Active"
+                    },
+                    "employerName": "Trustees of Acme Univ",
+                    "hireDate": "20160201",
+                    "employmentDate": "20160201",
+                    "terminationDate": ""
+                  },
+                  "Department": {
+                    "organizationalUnit": "10000011",
+                    "organizationalUnitDescription": "Department of Slapstick",
+                    "orgUnit": [
+                      {
+                        "level": "2",
+                        "code": "10000011",
+                        "description": "Department of Slapstick"
+                      },
+                      {
+                        "level": "1",
+                        "code": "10000001",
+                        "description": "Acme University"
+                      }
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  },
+  "finds a person in CDM whose unit is not in the list": {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/people/search",
+      "roles": [
+        "Searcher"
+      ],
+      "body": {
+        "sourceIdentifier": "U90000099"
+      }
+    },
+    "answer": {
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "body": {
+        "source": "cdm",
+        "display": {
+          "sourceIdentifier": "U90000099",
+          "firstName": "Michigan",
+          "lastName": "Frog",
+          "email": "michigan.frog@acme.example",
+          "title": "Visiting Performer",
+          "personType": "employee",
+          "organization": {
+            "id": "10000099"
+          },
+          "employer": {
+            "id": "10000099"
+          }
+        }
+      }
+    }
+  },
+  "finds a person only in Huron, by BUID": {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/people/search",
+      "roles": [
+        "Searcher"
+      ],
+      "body": {
+        "sourceIdentifier": "U90000005"
+      }
+    },
+    "answer": {
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "body": {
+        "source": "huron",
+        "display": {
+          "sourceIdentifier": "U90000005",
+          "firstName": "Lola",
+          "lastName": "Bunny",
+          "email": "lola.bunny@acme.example",
+          "title": "Student",
+          "personType": "student",
+          "organization": {
+            "id": "10000011",
+            "name": "Department of Slapstick",
+            "hrn": "hrn:hrs:orgs:sample-10000011"
+          },
+          "employer": {
+            "id": "10000001",
+            "name": "Acme University",
+            "hrn": "hrn:hrs:orgs:sample-10000001"
+          },
+          "active": true
+        }
+      }
+    }
+  },
+  "finds a person only in Huron, whole, for an ApiUser": {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/people/search",
+      "roles": [
+        "ApiUser"
+      ],
+      "body": {
+        "sourceIdentifier": "U90000005"
+      }
+    },
+    "answer": {
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "body": {
+        "source": "huron",
+        "display": {
+          "sourceIdentifier": "U90000005",
+          "firstName": "Lola",
+          "lastName": "Bunny",
+          "email": "lola.bunny@acme.example",
+          "title": "Student",
+          "personType": "student",
+          "organization": {
+            "id": "10000011",
+            "name": "Department of Slapstick",
+            "hrn": "hrn:hrs:orgs:sample-10000011"
+          },
+          "employer": {
+            "id": "10000001",
+            "name": "Acme University",
+            "hrn": "hrn:hrs:orgs:sample-10000001"
+          },
+          "active": true
+        },
+        "person": {
+          "hrn": "hrn:hrs:persons:sample-5",
+          "id": "U90000005",
+          "sourceIdentifier": "U90000005",
+          "employeeId": "U90000005",
+          "userId": "sample-idp_lola.bunny@acme.example",
+          "firstName": "Lola",
+          "lastName": "Bunny",
+          "active": true,
+          "contactInformation": {
+            "email": "lola.bunny@acme.example",
+            "city": "Toontown"
+          },
+          "employer": {
+            "id": "10000001",
+            "hrn": "hrn:hrs:orgs:sample-10000001",
+            "name": "Acme University"
+          },
+          "organization": {
+            "id": "10000011",
+            "hrn": "hrn:hrs:orgs:sample-10000011",
+            "name": "Department of Slapstick"
+          },
+          "roles": [
+            {
+              "hrn": "hrn:hrs:lists:roles/site-user"
+            }
+          ],
+          "title": "Student"
+        }
+      }
+    }
+  },
+  "finds a person by BUID, under its other name and in lower case": {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/people/search",
+      "roles": [
+        "Searcher"
+      ],
+      "body": {
+        "personid": " u90000005 "
+      }
+    },
+    "answer": {
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "body": {
+        "source": "huron",
+        "display": {
+          "sourceIdentifier": "U90000005",
+          "firstName": "Lola",
+          "lastName": "Bunny",
+          "email": "lola.bunny@acme.example",
+          "title": "Student",
+          "personType": "student",
+          "organization": {
+            "id": "10000011",
+            "name": "Department of Slapstick",
+            "hrn": "hrn:hrs:orgs:sample-10000011"
+          },
+          "employer": {
+            "id": "10000001",
+            "name": "Acme University",
+            "hrn": "hrn:hrs:orgs:sample-10000001"
+          },
+          "active": true
+        }
+      }
+    }
+  },
+  "finds a person by BUID, whatever else is given": {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/people/search",
+      "roles": [
+        "Searcher"
+      ],
+      "body": {
+        "sourceIdentifier": "U90000001",
+        "lastName": "Duck"
+      }
+    },
+    "answer": {
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "body": {
+        "source": "cdm",
+        "display": {
+          "sourceIdentifier": "U90000001",
+          "firstName": "Bugs",
+          "lastName": "Bunny",
+          "email": "bugs.bunny@acme.example",
+          "title": "Professor of Slapstick",
+          "personType": "employee",
+          "organization": {
+            "id": "10000011",
+            "name": "Department of Slapstick",
+            "hrn": "hrn:hrs:orgs:sample-10000011"
+          },
+          "employer": {
+            "id": "10000011",
+            "name": "Department of Slapstick",
+            "hrn": "hrn:hrs:orgs:sample-10000011"
+          }
+        }
+      }
+    }
+  },
+  "finds a person by email, in any case": {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/people/search",
+      "roles": [
+        "Searcher"
+      ],
+      "body": {
+        "email": "Porky.Pig@ACME.example"
+      }
+    },
+    "answer": {
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "body": {
+        "source": "huron",
+        "display": {
+          "sourceIdentifier": "U90000003",
+          "firstName": "Porky",
+          "lastName": "Pig",
+          "email": "porky.pig@acme.example",
+          "title": "Department Administrator",
+          "personType": "employee",
+          "organization": {
+            "id": "10000010",
+            "name": "College of Cartoon Arts",
+            "hrn": "hrn:hrs:orgs:sample-10000010"
+          },
+          "additionalUnit": {
+            "id": "10000011",
+            "name": "Department of Slapstick",
+            "hrn": "hrn:hrs:orgs:sample-10000011"
+          },
+          "employer": {
+            "id": "10000001",
+            "name": "Acme University",
+            "hrn": "hrn:hrs:orgs:sample-10000001"
+          },
+          "active": true
+        }
+      }
+    }
+  },
+  "finds a person with a middle name and a secondary unit": {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/people/search",
+      "roles": [
+        "Searcher"
+      ],
+      "body": {
+        "lastName": "Coyote"
+      }
+    },
+    "answer": {
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "body": {
+        "source": "huron",
+        "display": {
+          "sourceIdentifier": "U90000015",
+          "firstName": "Wile",
+          "middleName": "E",
+          "lastName": "Coyote",
+          "email": "wile.coyote@acme.example",
+          "title": "Research Engineer",
+          "personType": "employee",
+          "organization": {
+            "id": "10000040",
+            "name": "Acme Gadget Lab",
+            "hrn": "hrn:hrs:orgs:sample-10000040"
+          },
+          "secondaryUnit": {
+            "id": "10000032",
+            "name": "Root Vegetable Archive",
+            "hrn": "hrn:hrs:orgs:sample-10000032"
+          },
+          "employer": {
+            "id": "10000001",
+            "name": "Acme University",
+            "hrn": "hrn:hrs:orgs:sample-10000001"
+          },
+          "active": true
+        }
+      }
+    }
+  },
+  "finds a person with no title": {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/people/search",
+      "roles": [
+        "Searcher"
+      ],
+      "body": {
+        "lastName": "Runner"
+      }
+    },
+    "answer": {
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "body": {
+        "source": "huron",
+        "display": {
+          "sourceIdentifier": "U90000016",
+          "firstName": "Road",
+          "lastName": "Runner",
+          "email": "road.runner@acme.example",
+          "personType": "employee",
+          "organization": {
+            "id": "10000040",
+            "name": "Acme Gadget Lab",
+            "hrn": "hrn:hrs:orgs:sample-10000040"
+          },
+          "employer": {
+            "id": "10000001",
+            "name": "Acme University",
+            "hrn": "hrn:hrs:orgs:sample-10000001"
+          },
+          "active": true
+        }
+      }
+    }
+  },
+  "finds a person whole by name, for an ApiUser": {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/people/search",
+      "roles": [
+        "ApiUser"
+      ],
+      "body": {
+        "firstName": "Porky",
+        "lastName": "Pig"
+      }
+    },
+    "answer": {
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "body": {
+        "source": "huron",
+        "display": {
+          "sourceIdentifier": "U90000003",
+          "firstName": "Porky",
+          "lastName": "Pig",
+          "email": "porky.pig@acme.example",
+          "title": "Department Administrator",
+          "personType": "employee",
+          "organization": {
+            "id": "10000010",
+            "name": "College of Cartoon Arts",
+            "hrn": "hrn:hrs:orgs:sample-10000010"
+          },
+          "additionalUnit": {
+            "id": "10000011",
+            "name": "Department of Slapstick",
+            "hrn": "hrn:hrs:orgs:sample-10000011"
+          },
+          "employer": {
+            "id": "10000001",
+            "name": "Acme University",
+            "hrn": "hrn:hrs:orgs:sample-10000001"
+          },
+          "active": true
+        },
+        "person": {
+          "hrn": "hrn:hrs:persons:sample-3",
+          "id": "U90000003",
+          "sourceIdentifier": "U90000003",
+          "employeeId": "U90000003",
+          "userId": "sample-idp_porky.pig@acme.example",
+          "firstName": "Porky",
+          "lastName": "Pig",
+          "active": true,
+          "contactInformation": {
+            "email": "porky.pig@acme.example",
+            "city": "Toontown"
+          },
+          "employer": {
+            "id": "10000001",
+            "hrn": "hrn:hrs:orgs:sample-10000001",
+            "name": "Acme University"
+          },
+          "organization": {
+            "id": "10000010",
+            "hrn": "hrn:hrs:orgs:sample-10000010",
+            "name": "College of Cartoon Arts"
+          },
+          "roles": [
+            {
+              "hrn": "hrn:hrs:lists:roles/site-user"
+            },
+            {
+              "hrn": "hrn:hrs:lists:roles/dept-admin"
+            },
+            {
+              "hrn": "hrn:hrs:lists:roles/grants-manager"
+            }
+          ],
+          "title": "Department Administrator",
+          "additionalUnit": {
+            "id": "10000011",
+            "hrn": "hrn:hrs:orgs:sample-10000011",
+            "name": "Department of Slapstick"
+          }
+        }
+      }
+    }
+  },
+  "finds no one, by a BUID no one has": {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/people/search",
+      "roles": [
+        "Searcher"
+      ],
+      "body": {
+        "sourceIdentifier": "U99999999"
+      }
+    },
+    "answer": {
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "body": {
+        "people": [],
+        "total": 0,
+        "truncated": false
+      }
+    }
+  },
+  "finds people by the other fields when no one has the BUID": {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/people/search",
+      "roles": [
+        "Searcher"
+      ],
+      "body": {
+        "sourceIdentifier": "U99999999",
+        "lastName": "Duck"
+      }
+    },
+    "answer": {
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "body": {
+        "people": [
+          {
+            "sourceIdentifier": "U90000002",
+            "hrn": "hrn:hrs:persons:sample-2",
+            "firstName": "Daffy",
+            "lastName": "Duck",
+            "email": "daffy.duck@acme.example",
+            "title": "Lecturer",
+            "personType": "employee",
+            "organization": {
+              "id": "10000012",
+              "name": "Department of Voice Acting",
+              "hrn": "hrn:hrs:orgs:sample-10000012"
+            },
+            "active": true
+          },
+          {
+            "sourceIdentifier": "U90000021",
+            "hrn": "hrn:hrs:persons:sample-21",
+            "firstName": "Melissa",
+            "lastName": "Duck",
+            "email": "melissa.duck@acme.example",
+            "title": "Lecturer",
+            "personType": "employee",
+            "organization": {
+              "id": "10000011",
+              "name": "Department of Slapstick",
+              "hrn": "hrn:hrs:orgs:sample-10000011"
+            },
+            "active": true
+          }
+        ],
+        "total": 2,
+        "truncated": false
+      }
+    }
+  },
+  "finds people of one last name": {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/people/search",
+      "roles": [
+        "Searcher"
+      ],
+      "body": {
+        "lastName": "bunny"
+      }
+    },
+    "answer": {
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "body": {
+        "people": [
+          {
+            "sourceIdentifier": "U90000006",
+            "hrn": "hrn:hrs:persons:sample-6",
+            "firstName": "Babs",
+            "lastName": "Bunny",
+            "email": "babs.bunny@acme.example",
+            "title": "Student",
+            "personType": "student",
+            "organization": {
+              "id": "10000012",
+              "name": "Department of Voice Acting",
+              "hrn": "hrn:hrs:orgs:sample-10000012"
+            },
+            "active": true
+          },
+          {
+            "sourceIdentifier": "U90000001",
+            "hrn": "hrn:hrs:persons:sample-1",
+            "firstName": "Bugs",
+            "lastName": "Bunny",
+            "email": "bugs.bunny@acme.example",
+            "title": "Professor of Slapstick",
+            "personType": "employee",
+            "organization": {
+              "id": "10000011",
+              "name": "Department of Slapstick",
+              "hrn": "hrn:hrs:orgs:sample-10000011"
+            },
+            "active": true
+          },
+          {
+            "sourceIdentifier": "U90000007",
+            "hrn": "hrn:hrs:persons:sample-7",
+            "firstName": "Buster",
+            "lastName": "Bunny",
+            "email": "buster.bunny@acme.example",
+            "title": "University Affiliate",
+            "personType": "affiliate",
+            "organization": {
+              "id": "10000040",
+              "name": "Acme Gadget Lab",
+              "hrn": "hrn:hrs:orgs:sample-10000040"
+            },
+            "active": true
+          },
+          {
+            "sourceIdentifier": "U90000005",
+            "hrn": "hrn:hrs:persons:sample-5",
+            "firstName": "Lola",
+            "lastName": "Bunny",
+            "email": "lola.bunny@acme.example",
+            "title": "Student",
+            "personType": "student",
+            "organization": {
+              "id": "10000011",
+              "name": "Department of Slapstick",
+              "hrn": "hrn:hrs:orgs:sample-10000011"
+            },
+            "active": true
+          }
+        ],
+        "total": 4,
+        "truncated": false
+      }
+    }
+  },
+  "finds people of one last name, for an ApiUser": {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/people/search",
+      "roles": [
+        "ApiUser"
+      ],
+      "body": {
+        "lastName": "Bunny"
+      }
+    },
+    "answer": {
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "body": {
+        "people": [
+          {
+            "sourceIdentifier": "U90000006",
+            "hrn": "hrn:hrs:persons:sample-6",
+            "firstName": "Babs",
+            "lastName": "Bunny",
+            "email": "babs.bunny@acme.example",
+            "title": "Student",
+            "personType": "student",
+            "organization": {
+              "id": "10000012",
+              "name": "Department of Voice Acting",
+              "hrn": "hrn:hrs:orgs:sample-10000012"
+            },
+            "active": true
+          },
+          {
+            "sourceIdentifier": "U90000001",
+            "hrn": "hrn:hrs:persons:sample-1",
+            "firstName": "Bugs",
+            "lastName": "Bunny",
+            "email": "bugs.bunny@acme.example",
+            "title": "Professor of Slapstick",
+            "personType": "employee",
+            "organization": {
+              "id": "10000011",
+              "name": "Department of Slapstick",
+              "hrn": "hrn:hrs:orgs:sample-10000011"
+            },
+            "active": true
+          },
+          {
+            "sourceIdentifier": "U90000007",
+            "hrn": "hrn:hrs:persons:sample-7",
+            "firstName": "Buster",
+            "lastName": "Bunny",
+            "email": "buster.bunny@acme.example",
+            "title": "University Affiliate",
+            "personType": "affiliate",
+            "organization": {
+              "id": "10000040",
+              "name": "Acme Gadget Lab",
+              "hrn": "hrn:hrs:orgs:sample-10000040"
+            },
+            "active": true
+          },
+          {
+            "sourceIdentifier": "U90000005",
+            "hrn": "hrn:hrs:persons:sample-5",
+            "firstName": "Lola",
+            "lastName": "Bunny",
+            "email": "lola.bunny@acme.example",
+            "title": "Student",
+            "personType": "student",
+            "organization": {
+              "id": "10000011",
+              "name": "Department of Slapstick",
+              "hrn": "hrn:hrs:orgs:sample-10000011"
+            },
+            "active": true
+          }
+        ],
+        "total": 4,
+        "truncated": false
+      }
+    }
+  },
+  "finds no one, by a name no one has": {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/people/search",
+      "roles": [
+        "Searcher"
+      ],
+      "body": {
+        "lastName": "Nobody"
+      }
+    },
+    "answer": {
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "body": {
+        "people": [],
+        "total": 0,
+        "truncated": false
+      }
+    }
+  },
+  "finds students": {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/people/search",
+      "roles": [
+        "Searcher"
+      ],
+      "body": {
+        "lastName": "Bunny",
+        "personType": "student"
+      }
+    },
+    "answer": {
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "body": {
+        "people": [
+          {
+            "sourceIdentifier": "U90000006",
+            "hrn": "hrn:hrs:persons:sample-6",
+            "firstName": "Babs",
+            "lastName": "Bunny",
+            "email": "babs.bunny@acme.example",
+            "title": "Student",
+            "personType": "student",
+            "organization": {
+              "id": "10000012",
+              "name": "Department of Voice Acting",
+              "hrn": "hrn:hrs:orgs:sample-10000012"
+            },
+            "active": true
+          },
+          {
+            "sourceIdentifier": "U90000005",
+            "hrn": "hrn:hrs:persons:sample-5",
+            "firstName": "Lola",
+            "lastName": "Bunny",
+            "email": "lola.bunny@acme.example",
+            "title": "Student",
+            "personType": "student",
+            "organization": {
+              "id": "10000011",
+              "name": "Department of Slapstick",
+              "hrn": "hrn:hrs:orgs:sample-10000011"
+            },
+            "active": true
+          }
+        ],
+        "total": 2,
+        "truncated": false
+      }
+    }
+  },
+  "finds affiliates": {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/people/search",
+      "roles": [
+        "Searcher"
+      ],
+      "body": {
+        "orgId": "10000040",
+        "personType": "affiliate"
+      }
+    },
+    "answer": {
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "body": {
+        "source": "huron",
+        "display": {
+          "sourceIdentifier": "U90000007",
+          "firstName": "Buster",
+          "lastName": "Bunny",
+          "email": "buster.bunny@acme.example",
+          "title": "University Affiliate",
+          "personType": "affiliate",
+          "organization": {
+            "id": "10000040",
+            "name": "Acme Gadget Lab",
+            "hrn": "hrn:hrs:orgs:sample-10000040"
+          },
+          "employer": {
+            "id": "10000001",
+            "name": "Acme University",
+            "hrn": "hrn:hrs:orgs:sample-10000001"
+          },
+          "active": true
+        }
+      }
+    }
+  },
+  "finds employees, but for those with no title": {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/people/search",
+      "roles": [
+        "Searcher"
+      ],
+      "body": {
+        "orgId": "10000040",
+        "personType": "employee"
+      }
+    },
+    "answer": {
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "body": {
+        "people": [
+          {
+            "sourceIdentifier": "U90000015",
+            "hrn": "hrn:hrs:persons:sample-15",
+            "firstName": "Wile",
+            "middleName": "E",
+            "lastName": "Coyote",
+            "email": "wile.coyote@acme.example",
+            "title": "Research Engineer",
+            "personType": "employee",
+            "organization": {
+              "id": "10000040",
+              "name": "Acme Gadget Lab",
+              "hrn": "hrn:hrs:orgs:sample-10000040"
+            },
+            "active": true
+          },
+          {
+            "sourceIdentifier": "U90000014",
+            "hrn": "hrn:hrs:persons:sample-14",
+            "firstName": "Marvin",
+            "lastName": "Martian",
+            "email": "marvin.martian@acme.example",
+            "title": "Senior Engineer",
+            "personType": "employee",
+            "organization": {
+              "id": "10000040",
+              "name": "Acme Gadget Lab",
+              "hrn": "hrn:hrs:orgs:sample-10000040"
+            },
+            "active": true
+          }
+        ],
+        "total": 2,
+        "truncated": false
+      }
+    }
+  },
+  "finds people of a unit, in any of its three places": {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/people/search",
+      "roles": [
+        "Searcher"
+      ],
+      "body": {
+        "orgId": "10000011"
+      }
+    },
+    "answer": {
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "body": {
+        "people": [
+          {
+            "sourceIdentifier": "U90000001",
+            "hrn": "hrn:hrs:persons:sample-1",
+            "firstName": "Bugs",
+            "lastName": "Bunny",
+            "email": "bugs.bunny@acme.example",
+            "title": "Professor of Slapstick",
+            "personType": "employee",
+            "organization": {
+              "id": "10000011",
+              "name": "Department of Slapstick",
+              "hrn": "hrn:hrs:orgs:sample-10000011"
+            },
+            "active": true
+          },
+          {
+            "sourceIdentifier": "U90000005",
+            "hrn": "hrn:hrs:persons:sample-5",
+            "firstName": "Lola",
+            "lastName": "Bunny",
+            "email": "lola.bunny@acme.example",
+            "title": "Student",
+            "personType": "student",
+            "organization": {
+              "id": "10000011",
+              "name": "Department of Slapstick",
+              "hrn": "hrn:hrs:orgs:sample-10000011"
+            },
+            "active": true
+          },
+          {
+            "sourceIdentifier": "U90000021",
+            "hrn": "hrn:hrs:persons:sample-21",
+            "firstName": "Melissa",
+            "lastName": "Duck",
+            "email": "melissa.duck@acme.example",
+            "title": "Lecturer",
+            "personType": "employee",
+            "organization": {
+              "id": "10000011",
+              "name": "Department of Slapstick",
+              "hrn": "hrn:hrs:orgs:sample-10000011"
+            },
+            "active": true
+          },
+          {
+            "sourceIdentifier": "U90000003",
+            "hrn": "hrn:hrs:persons:sample-3",
+            "firstName": "Porky",
+            "lastName": "Pig",
+            "email": "porky.pig@acme.example",
+            "title": "Department Administrator",
+            "personType": "employee",
+            "organization": {
+              "id": "10000010",
+              "name": "College of Cartoon Arts",
+              "hrn": "hrn:hrs:orgs:sample-10000010"
+            },
+            "active": true
+          }
+        ],
+        "total": 4,
+        "truncated": false
+      }
+    }
+  },
+  "finds people of a unit, by its name": {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/people/search",
+      "roles": [
+        "Searcher"
+      ],
+      "body": {
+        "orgName": "department of slapstick"
+      }
+    },
+    "answer": {
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "body": {
+        "people": [
+          {
+            "sourceIdentifier": "U90000001",
+            "hrn": "hrn:hrs:persons:sample-1",
+            "firstName": "Bugs",
+            "lastName": "Bunny",
+            "email": "bugs.bunny@acme.example",
+            "title": "Professor of Slapstick",
+            "personType": "employee",
+            "organization": {
+              "id": "10000011",
+              "name": "Department of Slapstick",
+              "hrn": "hrn:hrs:orgs:sample-10000011"
+            },
+            "active": true
+          },
+          {
+            "sourceIdentifier": "U90000005",
+            "hrn": "hrn:hrs:persons:sample-5",
+            "firstName": "Lola",
+            "lastName": "Bunny",
+            "email": "lola.bunny@acme.example",
+            "title": "Student",
+            "personType": "student",
+            "organization": {
+              "id": "10000011",
+              "name": "Department of Slapstick",
+              "hrn": "hrn:hrs:orgs:sample-10000011"
+            },
+            "active": true
+          },
+          {
+            "sourceIdentifier": "U90000021",
+            "hrn": "hrn:hrs:persons:sample-21",
+            "firstName": "Melissa",
+            "lastName": "Duck",
+            "email": "melissa.duck@acme.example",
+            "title": "Lecturer",
+            "personType": "employee",
+            "organization": {
+              "id": "10000011",
+              "name": "Department of Slapstick",
+              "hrn": "hrn:hrs:orgs:sample-10000011"
+            },
+            "active": true
+          },
+          {
+            "sourceIdentifier": "U90000003",
+            "hrn": "hrn:hrs:persons:sample-3",
+            "firstName": "Porky",
+            "lastName": "Pig",
+            "email": "porky.pig@acme.example",
+            "title": "Department Administrator",
+            "personType": "employee",
+            "organization": {
+              "id": "10000010",
+              "name": "College of Cartoon Arts",
+              "hrn": "hrn:hrs:orgs:sample-10000010"
+            },
+            "active": true
+          }
+        ],
+        "total": 4,
+        "truncated": false
+      }
+    }
+  },
+  "finds people of a unit and those below it": {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/people/search",
+      "roles": [
+        "Searcher"
+      ],
+      "body": {
+        "orgId": "10000010",
+        "includeSubUnits": true
+      }
+    },
+    "answer": {
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "body": {
+        "people": [
+          {
+            "sourceIdentifier": "U90000009",
+            "hrn": "hrn:hrs:persons:sample-9",
+            "firstName": "Tweety",
+            "lastName": "Bird",
+            "email": "tweety.bird@acme.example",
+            "title": "Student",
+            "personType": "student",
+            "organization": {
+              "id": "10000012",
+              "name": "Department of Voice Acting",
+              "hrn": "hrn:hrs:orgs:sample-10000012"
+            },
+            "active": true
+          },
+          {
+            "sourceIdentifier": "U90000006",
+            "hrn": "hrn:hrs:persons:sample-6",
+            "firstName": "Babs",
+            "lastName": "Bunny",
+            "email": "babs.bunny@acme.example",
+            "title": "Student",
+            "personType": "student",
+            "organization": {
+              "id": "10000012",
+              "name": "Department of Voice Acting",
+              "hrn": "hrn:hrs:orgs:sample-10000012"
+            },
+            "active": true
+          },
+          {
+            "sourceIdentifier": "U90000001",
+            "hrn": "hrn:hrs:persons:sample-1",
+            "firstName": "Bugs",
+            "lastName": "Bunny",
+            "email": "bugs.bunny@acme.example",
+            "title": "Professor of Slapstick",
+            "personType": "employee",
+            "organization": {
+              "id": "10000011",
+              "name": "Department of Slapstick",
+              "hrn": "hrn:hrs:orgs:sample-10000011"
+            },
+            "active": true
+          },
+          {
+            "sourceIdentifier": "U90000005",
+            "hrn": "hrn:hrs:persons:sample-5",
+            "firstName": "Lola",
+            "lastName": "Bunny",
+            "email": "lola.bunny@acme.example",
+            "title": "Student",
+            "personType": "student",
+            "organization": {
+              "id": "10000011",
+              "name": "Department of Slapstick",
+              "hrn": "hrn:hrs:orgs:sample-10000011"
+            },
+            "active": true
+          },
+          {
+            "sourceIdentifier": "U90000002",
+            "hrn": "hrn:hrs:persons:sample-2",
+            "firstName": "Daffy",
+            "lastName": "Duck",
+            "email": "daffy.duck@acme.example",
+            "title": "Lecturer",
+            "personType": "employee",
+            "organization": {
+              "id": "10000012",
+              "name": "Department of Voice Acting",
+              "hrn": "hrn:hrs:orgs:sample-10000012"
+            },
+            "active": true
+          },
+          {
+            "sourceIdentifier": "U90000021",
+            "hrn": "hrn:hrs:persons:sample-21",
+            "firstName": "Melissa",
+            "lastName": "Duck",
+            "email": "melissa.duck@acme.example",
+            "title": "Lecturer",
+            "personType": "employee",
+            "organization": {
+              "id": "10000011",
+              "name": "Department of Slapstick",
+              "hrn": "hrn:hrs:orgs:sample-10000011"
+            },
+            "active": true
+          },
+          {
+            "sourceIdentifier": "U90000019",
+            "hrn": "hrn:hrs:persons:sample-19",
+            "firstName": "Prissy",
+            "lastName": "Hen",
+            "email": "prissy.hen@acme.example",
+            "title": "IRB Coordinator",
+            "personType": "employee",
+            "organization": {
+              "id": "10000013",
+              "name": "Research Office",
+              "hrn": "hrn:hrs:orgs:sample-10000013"
+            },
+            "active": true
+          },
+          {
+            "sourceIdentifier": "U90000012",
+            "hrn": "hrn:hrs:persons:sample-12",
+            "firstName": "Foghorn",
+            "lastName": "Leghorn",
+            "email": "foghorn.leghorn@acme.example",
+            "title": "Professor of Voice Acting",
+            "personType": "employee",
+            "organization": {
+              "id": "10000012",
+              "name": "Department of Voice Acting",
+              "hrn": "hrn:hrs:orgs:sample-10000012"
+            },
+            "active": true
+          },
+          {
+            "sourceIdentifier": "U90000003",
+            "hrn": "hrn:hrs:persons:sample-3",
+            "firstName": "Porky",
+            "lastName": "Pig",
+            "email": "porky.pig@acme.example",
+            "title": "Department Administrator",
+            "personType": "employee",
+            "organization": {
+              "id": "10000010",
+              "name": "College of Cartoon Arts",
+              "hrn": "hrn:hrs:orgs:sample-10000010"
+            },
+            "active": true
+          }
+        ],
+        "total": 9,
+        "truncated": false
+      }
+    }
+  },
+  "finds people holding a role, by its name": {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/people/search",
+      "roles": [
+        "Searcher"
+      ],
+      "body": {
+        "roles": "Principal Investigator"
+      }
+    },
+    "answer": {
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "body": {
+        "people": [
+          {
+            "sourceIdentifier": "U90000001",
+            "hrn": "hrn:hrs:persons:sample-1",
+            "firstName": "Bugs",
+            "lastName": "Bunny",
+            "email": "bugs.bunny@acme.example",
+            "title": "Professor of Slapstick",
+            "personType": "employee",
+            "organization": {
+              "id": "10000011",
+              "name": "Department of Slapstick",
+              "hrn": "hrn:hrs:orgs:sample-10000011"
+            },
+            "active": true
+          },
+          {
+            "sourceIdentifier": "U90000002",
+            "hrn": "hrn:hrs:persons:sample-2",
+            "firstName": "Daffy",
+            "lastName": "Duck",
+            "email": "daffy.duck@acme.example",
+            "title": "Lecturer",
+            "personType": "employee",
+            "organization": {
+              "id": "10000012",
+              "name": "Department of Voice Acting",
+              "hrn": "hrn:hrs:orgs:sample-10000012"
+            },
+            "active": true
+          },
+          {
+            "sourceIdentifier": "U90000021",
+            "hrn": "hrn:hrs:persons:sample-21",
+            "firstName": "Melissa",
+            "lastName": "Duck",
+            "email": "melissa.duck@acme.example",
+            "title": "Lecturer",
+            "personType": "employee",
+            "organization": {
+              "id": "10000011",
+              "name": "Department of Slapstick",
+              "hrn": "hrn:hrs:orgs:sample-10000011"
+            },
+            "active": true
+          },
+          {
+            "sourceIdentifier": "U90000004",
+            "hrn": "hrn:hrs:persons:sample-4",
+            "firstName": "Elmer",
+            "lastName": "Fudd",
+            "email": "elmer.fudd@acme.example",
+            "title": "Research Scientist",
+            "personType": "employee",
+            "organization": {
+              "id": "10000021",
+              "name": "Wabbit Studies",
+              "hrn": "hrn:hrs:orgs:sample-10000021"
+            },
+            "active": true
+          },
+          {
+            "sourceIdentifier": "U90000012",
+            "hrn": "hrn:hrs:persons:sample-12",
+            "firstName": "Foghorn",
+            "lastName": "Leghorn",
+            "email": "foghorn.leghorn@acme.example",
+            "title": "Professor of Voice Acting",
+            "personType": "employee",
+            "organization": {
+              "id": "10000012",
+              "name": "Department of Voice Acting",
+              "hrn": "hrn:hrs:orgs:sample-10000012"
+            },
+            "active": true
+          },
+          {
+            "sourceIdentifier": "U90000014",
+            "hrn": "hrn:hrs:persons:sample-14",
+            "firstName": "Marvin",
+            "lastName": "Martian",
+            "email": "marvin.martian@acme.example",
+            "title": "Senior Engineer",
+            "personType": "employee",
+            "organization": {
+              "id": "10000040",
+              "name": "Acme Gadget Lab",
+              "hrn": "hrn:hrs:orgs:sample-10000040"
+            },
+            "active": true
+          }
+        ],
+        "total": 6,
+        "truncated": false
+      }
+    }
+  },
+  "finds people holding any of several roles": {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/people/search",
+      "roles": [
+        "Searcher"
+      ],
+      "body": {
+        "roles": [
+          "Grants Manager",
+          "hrn:hrs:lists:roles/irb-reviewer"
+        ]
+      }
+    },
+    "answer": {
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "body": {
+        "people": [
+          {
+            "sourceIdentifier": "U90000019",
+            "hrn": "hrn:hrs:persons:sample-19",
+            "firstName": "Prissy",
+            "lastName": "Hen",
+            "email": "prissy.hen@acme.example",
+            "title": "IRB Coordinator",
+            "personType": "employee",
+            "organization": {
+              "id": "10000013",
+              "name": "Research Office",
+              "hrn": "hrn:hrs:orgs:sample-10000013"
+            },
+            "active": true
+          },
+          {
+            "sourceIdentifier": "U90000012",
+            "hrn": "hrn:hrs:persons:sample-12",
+            "firstName": "Foghorn",
+            "lastName": "Leghorn",
+            "email": "foghorn.leghorn@acme.example",
+            "title": "Professor of Voice Acting",
+            "personType": "employee",
+            "organization": {
+              "id": "10000012",
+              "name": "Department of Voice Acting",
+              "hrn": "hrn:hrs:orgs:sample-10000012"
+            },
+            "active": true
+          },
+          {
+            "sourceIdentifier": "U90000008",
+            "hrn": "hrn:hrs:persons:sample-8",
+            "firstName": "Petunia",
+            "lastName": "Pig",
+            "email": "petunia.pig@acme.example",
+            "title": "Grants Manager",
+            "personType": "employee",
+            "organization": {
+              "id": "10000030",
+              "name": "Office of Carrot Research",
+              "hrn": "hrn:hrs:orgs:sample-10000030"
+            },
+            "active": true
+          },
+          {
+            "sourceIdentifier": "U90000003",
+            "hrn": "hrn:hrs:persons:sample-3",
+            "firstName": "Porky",
+            "lastName": "Pig",
+            "email": "porky.pig@acme.example",
+            "title": "Department Administrator",
+            "personType": "employee",
+            "organization": {
+              "id": "10000010",
+              "name": "College of Cartoon Arts",
+              "hrn": "hrn:hrs:orgs:sample-10000010"
+            },
+            "active": true
+          }
+        ],
+        "total": 4,
+        "truncated": false
+      }
+    }
+  },
+  "finds no inactive people, unasked": {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/people/search",
+      "roles": [
+        "Searcher"
+      ],
+      "body": {
+        "lastName": "Le Pew"
+      }
+    },
+    "answer": {
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "body": {
+        "people": [],
+        "total": 0,
+        "truncated": false
+      }
+    }
+  },
+  "finds inactive people, when asked": {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/people/search",
+      "roles": [
+        "Searcher"
+      ],
+      "body": {
+        "lastName": "Le Pew",
+        "includeInactive": true
+      }
+    },
+    "answer": {
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "body": {
+        "source": "huron",
+        "display": {
+          "sourceIdentifier": "U90000013",
+          "firstName": "Pepe",
+          "lastName": "Le Pew",
+          "email": "pepe.lepew@acme.example",
+          "title": "Visiting Scholar",
+          "personType": "employee",
+          "organization": {
+            "id": "10000013",
+            "name": "Research Office",
+            "hrn": "hrn:hrs:orgs:sample-10000013"
+          },
+          "employer": {
+            "id": "10000001",
+            "name": "Acme University",
+            "hrn": "hrn:hrs:orgs:sample-10000001"
+          },
+          "active": false
+        }
+      }
+    }
+  },
+  "finds a person, ignoring empty fields": {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/people/search",
+      "roles": [
+        "Searcher"
+      ],
+      "body": {
+        "lastName": "Fudd",
+        "firstName": " ",
+        "email": null,
+        "roles": [],
+        "includeInactive": null
+      }
+    },
+    "answer": {
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "body": {
+        "source": "huron",
+        "display": {
+          "sourceIdentifier": "U90000004",
+          "firstName": "Elmer",
+          "lastName": "Fudd",
+          "email": "elmer.fudd@acme.example",
+          "title": "Research Scientist",
+          "personType": "employee",
+          "organization": {
+            "id": "10000021",
+            "name": "Wabbit Studies",
+            "hrn": "hrn:hrs:orgs:sample-10000021"
+          },
+          "secondaryUnit": {
+            "id": "10000013",
+            "name": "Research Office",
+            "hrn": "hrn:hrs:orgs:sample-10000013"
+          },
+          "employer": {
+            "id": "10000001",
+            "name": "Acme University",
+            "hrn": "hrn:hrs:orgs:sample-10000001"
+          },
+          "active": true
+        }
+      }
+    }
+  },
+  "finds people a page at a time, page 1": {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/people/search",
+      "roles": [
+        "Searcher"
+      ],
+      "body": {
+        "lastName": "Bunny",
+        "pageSize": 3
+      }
+    },
+    "answer": {
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "body": {
+        "people": [
+          {
+            "sourceIdentifier": "U90000006",
+            "hrn": "hrn:hrs:persons:sample-6",
+            "firstName": "Babs",
+            "lastName": "Bunny",
+            "email": "babs.bunny@acme.example",
+            "title": "Student",
+            "personType": "student",
+            "organization": {
+              "id": "10000012",
+              "name": "Department of Voice Acting",
+              "hrn": "hrn:hrs:orgs:sample-10000012"
+            },
+            "active": true
+          },
+          {
+            "sourceIdentifier": "U90000001",
+            "hrn": "hrn:hrs:persons:sample-1",
+            "firstName": "Bugs",
+            "lastName": "Bunny",
+            "email": "bugs.bunny@acme.example",
+            "title": "Professor of Slapstick",
+            "personType": "employee",
+            "organization": {
+              "id": "10000011",
+              "name": "Department of Slapstick",
+              "hrn": "hrn:hrs:orgs:sample-10000011"
+            },
+            "active": true
+          },
+          {
+            "sourceIdentifier": "U90000007",
+            "hrn": "hrn:hrs:persons:sample-7",
+            "firstName": "Buster",
+            "lastName": "Bunny",
+            "email": "buster.bunny@acme.example",
+            "title": "University Affiliate",
+            "personType": "affiliate",
+            "organization": {
+              "id": "10000040",
+              "name": "Acme Gadget Lab",
+              "hrn": "hrn:hrs:orgs:sample-10000040"
+            },
+            "active": true
+          }
+        ],
+        "total": 4,
+        "cursor": "<cursor>",
+        "truncated": false
+      }
+    }
+  },
+  "finds people a page at a time, page 2": {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/people/search",
+      "roles": [
+        "Searcher"
+      ],
+      "body": {
+        "lastName": "Bunny",
+        "pageSize": 3,
+        "cursor": "<cursor>"
+      }
+    },
+    "answer": {
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "body": {
+        "people": [
+          {
+            "sourceIdentifier": "U90000005",
+            "hrn": "hrn:hrs:persons:sample-5",
+            "firstName": "Lola",
+            "lastName": "Bunny",
+            "email": "lola.bunny@acme.example",
+            "title": "Student",
+            "personType": "student",
+            "organization": {
+              "id": "10000011",
+              "name": "Department of Slapstick",
+              "hrn": "hrn:hrs:orgs:sample-10000011"
+            },
+            "active": true
+          }
+        ],
+        "total": 4,
+        "truncated": false
+      }
+    }
+  },
+  "finds people of a unit holding any of several roles, page 1": {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/people/search",
+      "roles": [
+        "Searcher"
+      ],
+      "body": {
+        "orgId": "10000010",
+        "includeSubUnits": true,
+        "roles": [
+          "Principal Investigator",
+          "IRB Reviewer",
+          "Department Administrator"
+        ],
+        "pageSize": 2
+      }
+    },
+    "answer": {
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "body": {
+        "people": [
+          {
+            "sourceIdentifier": "U90000001",
+            "hrn": "hrn:hrs:persons:sample-1",
+            "firstName": "Bugs",
+            "lastName": "Bunny",
+            "email": "bugs.bunny@acme.example",
+            "title": "Professor of Slapstick",
+            "personType": "employee",
+            "organization": {
+              "id": "10000011",
+              "name": "Department of Slapstick",
+              "hrn": "hrn:hrs:orgs:sample-10000011"
+            },
+            "active": true
+          },
+          {
+            "sourceIdentifier": "U90000002",
+            "hrn": "hrn:hrs:persons:sample-2",
+            "firstName": "Daffy",
+            "lastName": "Duck",
+            "email": "daffy.duck@acme.example",
+            "title": "Lecturer",
+            "personType": "employee",
+            "organization": {
+              "id": "10000012",
+              "name": "Department of Voice Acting",
+              "hrn": "hrn:hrs:orgs:sample-10000012"
+            },
+            "active": true
+          }
+        ],
+        "cursor": "<cursor>",
+        "truncated": false
+      }
+    }
+  },
+  "finds people of a unit holding any of several roles, page 2": {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/people/search",
+      "roles": [
+        "Searcher"
+      ],
+      "body": {
+        "orgId": "10000010",
+        "includeSubUnits": true,
+        "roles": [
+          "Principal Investigator",
+          "IRB Reviewer",
+          "Department Administrator"
+        ],
+        "pageSize": 2,
+        "cursor": "<cursor>"
+      }
+    },
+    "answer": {
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "body": {
+        "people": [
+          {
+            "sourceIdentifier": "U90000021",
+            "hrn": "hrn:hrs:persons:sample-21",
+            "firstName": "Melissa",
+            "lastName": "Duck",
+            "email": "melissa.duck@acme.example",
+            "title": "Lecturer",
+            "personType": "employee",
+            "organization": {
+              "id": "10000011",
+              "name": "Department of Slapstick",
+              "hrn": "hrn:hrs:orgs:sample-10000011"
+            },
+            "active": true
+          },
+          {
+            "sourceIdentifier": "U90000019",
+            "hrn": "hrn:hrs:persons:sample-19",
+            "firstName": "Prissy",
+            "lastName": "Hen",
+            "email": "prissy.hen@acme.example",
+            "title": "IRB Coordinator",
+            "personType": "employee",
+            "organization": {
+              "id": "10000013",
+              "name": "Research Office",
+              "hrn": "hrn:hrs:orgs:sample-10000013"
+            },
+            "active": true
+          }
+        ],
+        "cursor": "<cursor>",
+        "truncated": false
+      }
+    }
+  },
+  "finds people of a unit holding any of several roles, page 3": {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/people/search",
+      "roles": [
+        "Searcher"
+      ],
+      "body": {
+        "orgId": "10000010",
+        "includeSubUnits": true,
+        "roles": [
+          "Principal Investigator",
+          "IRB Reviewer",
+          "Department Administrator"
+        ],
+        "pageSize": 2,
+        "cursor": "<cursor>"
+      }
+    },
+    "answer": {
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "body": {
+        "people": [
+          {
+            "sourceIdentifier": "U90000012",
+            "hrn": "hrn:hrs:persons:sample-12",
+            "firstName": "Foghorn",
+            "lastName": "Leghorn",
+            "email": "foghorn.leghorn@acme.example",
+            "title": "Professor of Voice Acting",
+            "personType": "employee",
+            "organization": {
+              "id": "10000012",
+              "name": "Department of Voice Acting",
+              "hrn": "hrn:hrs:orgs:sample-10000012"
+            },
+            "active": true
+          },
+          {
+            "sourceIdentifier": "U90000003",
+            "hrn": "hrn:hrs:persons:sample-3",
+            "firstName": "Porky",
+            "lastName": "Pig",
+            "email": "porky.pig@acme.example",
+            "title": "Department Administrator",
+            "personType": "employee",
+            "organization": {
+              "id": "10000010",
+              "name": "College of Cartoon Arts",
+              "hrn": "hrn:hrs:orgs:sample-10000010"
+            },
+            "active": true
+          }
+        ],
+        "cursor": "<cursor>",
+        "truncated": false
+      }
+    }
+  },
+  "finds people of a unit holding any of several roles, page 4": {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/people/search",
+      "roles": [
+        "Searcher"
+      ],
+      "body": {
+        "orgId": "10000010",
+        "includeSubUnits": true,
+        "roles": [
+          "Principal Investigator",
+          "IRB Reviewer",
+          "Department Administrator"
+        ],
+        "pageSize": 2,
+        "cursor": "<cursor>"
+      }
+    },
+    "answer": {
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "body": {
+        "people": [],
+        "truncated": false
+      }
+    }
+  },
+  "says at once that more people match than a search serves": {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/people/search",
+      "roles": [
+        "Searcher"
+      ],
+      "body": {
+        "lastName": "Duck",
+        "pageSize": 1
+      }
+    },
+    "answer": {
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "body": {
+        "people": [
+          {
+            "sourceIdentifier": "U90000002",
+            "hrn": "hrn:hrs:persons:crowd-0",
+            "firstName": "Daffy",
+            "lastName": "Duck",
+            "email": "daffy.duck@acme.example",
+            "title": "Lecturer",
+            "personType": "employee",
+            "organization": {
+              "id": "10000012",
+              "name": "Department of Voice Acting",
+              "hrn": "hrn:hrs:orgs:sample-10000012"
+            },
+            "active": true
+          }
+        ],
+        "total": 2001,
+        "cursor": "<cursor>",
+        "truncated": true
+      }
+    }
+  },
+  "refuses a search with no body": {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/people/search",
+      "roles": [
+        "Searcher"
+      ]
+    },
+    "answer": {
+      "status": 400,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "body": {
+        "error": "INVALID_SEARCH",
+        "message": "Give at least one of sourceIdentifier, email, firstName, lastName, orgId, orgName or roles"
+      }
+    }
+  },
+  "refuses a search that isn't JSON": {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/people/search",
+      "roles": [
+        "Searcher"
+      ],
+      "body": "lastName=Bunny"
+    },
+    "answer": {
+      "status": 400,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "body": {
+        "error": "INVALID_SEARCH",
+        "message": "The search must be a JSON object of parameters"
+      }
+    }
+  },
+  "refuses a search that isn't an object": {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/people/search",
+      "roles": [
+        "Searcher"
+      ],
+      "body": []
+    },
+    "answer": {
+      "status": 400,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "body": {
+        "error": "INVALID_SEARCH",
+        "message": "The search must be a JSON object of parameters"
+      }
+    }
+  },
+  "refuses a search with nothing given": {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/people/search",
+      "roles": [
+        "Searcher"
+      ],
+      "body": {}
+    },
+    "answer": {
+      "status": 400,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "body": {
+        "error": "INVALID_SEARCH",
+        "message": "Give at least one of sourceIdentifier, email, firstName, lastName, orgId, orgName or roles"
+      }
+    }
+  },
+  "refuses a search by person type alone": {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/people/search",
+      "roles": [
+        "Searcher"
+      ],
+      "body": {
+        "personType": "student"
+      }
+    },
+    "answer": {
+      "status": 400,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "body": {
+        "error": "INVALID_SEARCH",
+        "message": "personType alone would match most of BU: search by something else too"
+      }
+    }
+  },
+  "refuses a search with unknown parameters": {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/people/search",
+      "roles": [
+        "Searcher"
+      ],
+      "body": {
+        "lastName": "Duck",
+        "shoeSize": 9,
+        "hat": "no"
+      }
+    },
+    "answer": {
+      "status": 400,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "body": {
+        "error": "INVALID_SEARCH",
+        "message": "Unknown parameter(s): shoeSize, hat (known: sourceIdentifier, personid, email, firstName, lastName, orgId, orgName, personType, roles, includeInactive, includeSubUnits, pageSize, cursor)"
+      }
+    }
+  },
+  "refuses a search with a malformed BUID": {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/people/search",
+      "roles": [
+        "Searcher"
+      ],
+      "body": {
+        "sourceIdentifier": "U1234567"
+      }
+    },
+    "answer": {
+      "status": 400,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "body": {
+        "error": "INVALID_SEARCH",
+        "message": "sourceIdentifier (personid) must be U and eight digits"
+      }
+    }
+  },
+  "refuses a search with a BUID too long": {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/people/search",
+      "roles": [
+        "Searcher"
+      ],
+      "body": {
+        "sourceIdentifier": "U123456789"
+      }
+    },
+    "answer": {
+      "status": 400,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "body": {
+        "error": "INVALID_SEARCH",
+        "message": "sourceIdentifier is longer than 9 characters"
+      }
+    }
+  },
+  "refuses a search with two different BUIDs": {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/people/search",
+      "roles": [
+        "Searcher"
+      ],
+      "body": {
+        "sourceIdentifier": "U90000001",
+        "personid": "U90000002"
+      }
+    },
+    "answer": {
+      "status": 400,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "body": {
+        "error": "INVALID_SEARCH",
+        "message": "sourceIdentifier and personid are the same parameter: give one"
+      }
+    }
+  },
+  "refuses a search with part of an email": {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/people/search",
+      "roles": [
+        "Searcher"
+      ],
+      "body": {
+        "email": "bugs"
+      }
+    },
+    "answer": {
+      "status": 400,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "body": {
+        "error": "INVALID_SEARCH",
+        "message": "email must be a whole email address"
+      }
+    }
+  },
+  "refuses a search with an email too long": {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/people/search",
+      "roles": [
+        "Searcher"
+      ],
+      "body": {
+        "email": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      }
+    },
+    "answer": {
+      "status": 400,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "body": {
+        "error": "INVALID_SEARCH",
+        "message": "email is longer than 254 characters"
+      }
+    }
+  },
+  "refuses a search with a name that isn't text": {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/people/search",
+      "roles": [
+        "Searcher"
+      ],
+      "body": {
+        "lastName": 7
+      }
+    },
+    "answer": {
+      "status": 400,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "body": {
+        "error": "INVALID_SEARCH",
+        "message": "lastName must be a string"
+      }
+    }
+  },
+  "refuses a search with a name too long": {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/people/search",
+      "roles": [
+        "Searcher"
+      ],
+      "body": {
+        "firstName": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      }
+    },
+    "answer": {
+      "status": 400,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "body": {
+        "error": "INVALID_SEARCH",
+        "message": "firstName is longer than 100 characters"
+      }
+    }
+  },
+  "refuses a search with a unit's code and name": {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/people/search",
+      "roles": [
+        "Searcher"
+      ],
+      "body": {
+        "orgId": "10000011",
+        "orgName": "Research Office"
+      }
+    },
+    "answer": {
+      "status": 400,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "body": {
+        "error": "INVALID_SEARCH",
+        "message": "Give orgId or orgName, not both"
+      }
+    }
+  },
+  "refuses a search with a unit's code too long": {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/people/search",
+      "roles": [
+        "Searcher"
+      ],
+      "body": {
+        "orgId": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      }
+    },
+    "answer": {
+      "status": 400,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "body": {
+        "error": "INVALID_SEARCH",
+        "message": "orgId is longer than 100 characters"
+      }
+    }
+  },
+  "refuses a search with a unit's name too long": {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/people/search",
+      "roles": [
+        "Searcher"
+      ],
+      "body": {
+        "orgName": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      }
+    },
+    "answer": {
+      "status": 400,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "body": {
+        "error": "INVALID_SEARCH",
+        "message": "orgName is longer than 200 characters"
+      }
+    }
+  },
+  "refuses a search with sub-units of no unit": {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/people/search",
+      "roles": [
+        "Searcher"
+      ],
+      "body": {
+        "lastName": "Duck",
+        "includeSubUnits": true
+      }
+    },
+    "answer": {
+      "status": 400,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "body": {
+        "error": "INVALID_SEARCH",
+        "message": "includeSubUnits goes with orgId or orgName"
+      }
+    }
+  },
+  "refuses a search with an unknown person type": {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/people/search",
+      "roles": [
+        "Searcher"
+      ],
+      "body": {
+        "lastName": "Duck",
+        "personType": "wizard"
+      }
+    },
+    "answer": {
+      "status": 400,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "body": {
+        "error": "INVALID_SEARCH",
+        "message": "personType must be one of employee, student, affiliate"
+      }
+    }
+  },
+  "refuses a search with a role that isn't text": {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/people/search",
+      "roles": [
+        "Searcher"
+      ],
+      "body": {
+        "roles": [
+          7
+        ]
+      }
+    },
+    "answer": {
+      "status": 400,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "body": {
+        "error": "INVALID_SEARCH",
+        "message": "roles must be a role (an HRN or a name) or a list of them"
+      }
+    }
+  },
+  "refuses a search with too many roles": {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/people/search",
+      "roles": [
+        "Searcher"
+      ],
+      "body": {
+        "roles": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6"
+        ]
+      }
+    },
+    "answer": {
+      "status": 400,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "body": {
+        "error": "INVALID_SEARCH",
+        "message": "roles may name at most 5 roles"
+      }
+    }
+  },
+  "refuses a search with a flag that isn't true or false": {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/people/search",
+      "roles": [
+        "Searcher"
+      ],
+      "body": {
+        "lastName": "Duck",
+        "includeInactive": "yes"
+      }
+    },
+    "answer": {
+      "status": 400,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "body": {
+        "error": "INVALID_SEARCH",
+        "message": "includeInactive must be true or false"
+      }
+    }
+  },
+  "refuses a search for an empty page": {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/people/search",
+      "roles": [
+        "Searcher"
+      ],
+      "body": {
+        "lastName": "Duck",
+        "pageSize": 0
+      }
+    },
+    "answer": {
+      "status": 400,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "body": {
+        "error": "INVALID_SEARCH",
+        "message": "pageSize must be a whole number from 1 to 200"
+      }
+    }
+  },
+  "refuses a search for a page too large": {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/people/search",
+      "roles": [
+        "Searcher"
+      ],
+      "body": {
+        "lastName": "Duck",
+        "pageSize": 201
+      }
+    },
+    "answer": {
+      "status": 400,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "body": {
+        "error": "INVALID_SEARCH",
+        "message": "pageSize must be a whole number from 1 to 200"
+      }
+    }
+  },
+  "refuses a search with an empty cursor": {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/people/search",
+      "roles": [
+        "Searcher"
+      ],
+      "body": {
+        "lastName": "Duck",
+        "cursor": ""
+      }
+    },
+    "answer": {
+      "status": 400,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "body": {
+        "error": "INVALID_SEARCH",
+        "message": "cursor must be the cursor a previous page gave"
+      }
+    }
+  },
+  "refuses a search by an unknown unit code": {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/people/search",
+      "roles": [
+        "Searcher"
+      ],
+      "body": {
+        "orgId": "99999999"
+      }
+    },
+    "answer": {
+      "status": 400,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "body": {
+        "error": "UNKNOWN_ORG",
+        "message": "orgId is not a known unit"
+      }
+    }
+  },
+  "refuses a search by an unknown unit name": {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/people/search",
+      "roles": [
+        "Searcher"
+      ],
+      "body": {
+        "orgName": "Slapstick"
+      }
+    },
+    "answer": {
+      "status": 400,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "body": {
+        "error": "UNKNOWN_ORG",
+        "message": "orgName is not a known unit (give the whole name)"
+      }
+    }
+  },
+  "refuses a search by a unit name two units have": {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/people/search",
+      "roles": [
+        "Searcher"
+      ],
+      "body": {
+        "orgName": "Research Office"
+      }
+    },
+    "answer": {
+      "status": 400,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "body": {
+        "error": "AMBIGUOUS_ORG",
+        "message": "orgName names 2 units: give orgId instead (10000013, 10000022)"
+      }
+    }
+  },
+  "refuses a search by an unknown role": {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/people/search",
+      "roles": [
+        "Searcher"
+      ],
+      "body": {
+        "roles": "Wizard"
+      }
+    },
+    "answer": {
+      "status": 400,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "body": {
+        "error": "UNKNOWN_ROLE",
+        "message": "1 of the roles given is not in the role table"
+      }
+    }
+  },
+  "refuses a search by several unknown roles": {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/people/search",
+      "roles": [
+        "Searcher"
+      ],
+      "body": {
+        "roles": [
+          "Wizard",
+          "Principal Investigator",
+          "Witch"
+        ]
+      }
+    },
+    "answer": {
+      "status": 400,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "body": {
+        "error": "UNKNOWN_ROLE",
+        "message": "2 of the roles given are not in the role table"
+      }
+    }
+  },
+  "refuses a search with a cursor no page gave": {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/people/search",
+      "roles": [
+        "Searcher"
+      ],
+      "body": {
+        "lastName": "Duck",
+        "cursor": "x"
+      }
+    },
+    "answer": {
+      "status": 400,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "body": {
+        "error": "BAD_CURSOR",
+        "message": "The cursor is not one a previous page gave"
+      }
+    }
+  },
+  "refuses a search by BUID alone with a cursor": {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/people/search",
+      "roles": [
+        "Searcher"
+      ],
+      "body": {
+        "sourceIdentifier": "U90000001",
+        "cursor": "x"
+      }
+    },
+    "answer": {
+      "status": 400,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "body": {
+        "error": "BAD_CURSOR",
+        "message": "A search by sourceIdentifier alone has no next page"
+      }
+    }
+  },
+  "refuses a search whose values are too long for Huron": {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/people/search",
+      "roles": [
+        "Searcher"
+      ],
+      "body": {
+        "firstName": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+        "lastName": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+        "email": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé@bu.edu"
+      }
+    },
+    "answer": {
+      "status": 400,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "body": {
+        "error": "TOO_BROAD",
+        "message": "The search is too long for Huron to take: give fewer or shorter values"
+      }
+    }
+  },
+  "refuses a search with another search's cursor": {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/people/search",
+      "roles": [
+        "Searcher"
+      ],
+      "body": {
+        "lastName": "Duck",
+        "pageSize": 2,
+        "cursor": "<cursor>"
+      }
+    },
+    "answer": {
+      "status": 400,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "body": {
+        "error": "BAD_CURSOR",
+        "message": "The cursor belongs to a search with other parameters: send the same parameters with it"
+      }
+    }
+  },
+  "refuses a search that would take too many Huron queries": {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/people/search",
+      "roles": [
+        "Searcher"
+      ],
+      "body": {
+        "orgId": "10000001",
+        "includeSubUnits": true
+      }
+    },
+    "answer": {
+      "status": 400,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "body": {
+        "error": "TOO_BROAD",
+        "message": "The search would take too many Huron queries: name fewer roles, or a smaller unit"
+      }
+    }
+  },
+  "says that Huron did not answer": {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/people/search",
+      "roles": [
+        "Searcher"
+      ],
+      "body": {
+        "lastName": "Duck"
+      }
+    },
+    "answer": {
+      "status": 502,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "body": {
+        "error": "SOURCE_ERROR",
+        "message": "Huron did not answer the search (HTTP 503)"
+      }
+    }
+  },
+  "says that CDM did not answer": {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/people/search",
+      "roles": [
+        "Searcher"
+      ],
+      "body": {
+        "sourceIdentifier": "U90000001"
+      }
+    },
+    "answer": {
+      "status": 502,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "body": {
+        "error": "SOURCE_ERROR",
+        "message": "The BU CDM API did not answer the search"
+      }
+    }
+  },
+  "says that the units could not be read": {
+    "request": {
+      "method": "GET",
+      "path": "/api/v1/orgs",
+      "roles": [
+        "Searcher"
+      ]
+    },
+    "answer": {
+      "status": 503,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "body": {
+        "error": "LISTS_UNAVAILABLE",
+        "message": "The units could not be read"
+      }
+    }
+  },
+  "says that the roles could not be read": {
+    "request": {
+      "method": "GET",
+      "path": "/api/v1/roles",
+      "roles": [
+        "Searcher"
+      ]
+    },
+    "answer": {
+      "status": 503,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "body": {
+        "error": "LISTS_UNAVAILABLE",
+        "message": "The roles could not be read"
+      }
+    }
+  },
+  "says that a search by unit could not read the units": {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/people/search",
+      "roles": [
+        "Searcher"
+      ],
+      "body": {
+        "orgId": "10000011"
+      }
+    },
+    "answer": {
+      "status": 502,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "body": {
+        "error": "SOURCE_ERROR",
+        "message": "Huron did not answer the search"
+      }
+    }
+  },
+  "says that a search failed": {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/people/search",
+      "roles": [
+        "Searcher"
+      ],
+      "body": {
+        "sourceIdentifier": "U90000001"
+      }
+    },
+    "answer": {
+      "status": 500,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "body": {
+        "error": "SEARCH_FAILED",
+        "message": "The search failed"
+      }
+    }
+  },
+  "says that the request failed": {
+    "request": {
+      "method": "GET",
+      "path": "/api/v1/roles",
+      "roles": [
+        "Searcher"
+      ]
+    },
+    "answer": {
+      "status": 500,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "body": {
+        "error": "FAILED",
+        "message": "The request failed"
+      }
+    }
+  },
+  "lists the units": {
+    "request": {
+      "method": "GET",
+      "path": "/api/v1/orgs",
+      "roles": [
+        "Searcher"
+      ]
+    },
+    "answer": {
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "private, no-cache",
+        "X-Content-Type-Options": "nosniff",
+        "ETag": "<etag>"
+      },
+      "body": {
+        "orgs": [
+          {
+            "id": "10000040",
+            "name": "Acme Gadget Lab",
+            "hrn": "hrn:hrs:orgs:sample-10000040",
+            "parentHrn": "hrn:hrs:orgs:sample-10000001",
+            "active": true
+          },
+          {
+            "id": "10000001",
+            "name": "Acme University",
+            "hrn": "hrn:hrs:orgs:sample-10000001",
+            "active": true
+          },
+          {
+            "id": "10000031",
+            "name": "Carrot Genomics Lab",
+            "hrn": "hrn:hrs:orgs:sample-10000031",
+            "parentHrn": "hrn:hrs:orgs:sample-10000030",
+            "active": true
+          },
+          {
+            "id": "10000010",
+            "name": "College of Cartoon Arts",
+            "hrn": "hrn:hrs:orgs:sample-10000010",
+            "parentHrn": "hrn:hrs:orgs:sample-10000001",
+            "active": true
+          },
+          {
+            "id": "10000011",
+            "name": "Department of Slapstick",
+            "hrn": "hrn:hrs:orgs:sample-10000011",
+            "parentHrn": "hrn:hrs:orgs:sample-10000010",
+            "active": true
+          },
+          {
+            "id": "10000012",
+            "name": "Department of Voice Acting",
+            "hrn": "hrn:hrs:orgs:sample-10000012",
+            "parentHrn": "hrn:hrs:orgs:sample-10000010",
+            "active": true
+          },
+          {
+            "id": "10000030",
+            "name": "Office of Carrot Research",
+            "hrn": "hrn:hrs:orgs:sample-10000030",
+            "parentHrn": "hrn:hrs:orgs:sample-10000001",
+            "active": true
+          },
+          {
+            "id": "10000013",
+            "name": "Research Office",
+            "hrn": "hrn:hrs:orgs:sample-10000013",
+            "parentHrn": "hrn:hrs:orgs:sample-10000010",
+            "active": true
+          },
+          {
+            "id": "10000022",
+            "name": "Research Office",
+            "hrn": "hrn:hrs:orgs:sample-10000022",
+            "parentHrn": "hrn:hrs:orgs:sample-10000020",
+            "active": true
+          },
+          {
+            "id": "10000032",
+            "name": "Root Vegetable Archive",
+            "hrn": "hrn:hrs:orgs:sample-10000032",
+            "parentHrn": "hrn:hrs:orgs:sample-10000031",
+            "active": true
+          },
+          {
+            "id": "10000020",
+            "name": "School of Hunting and Fishing",
+            "hrn": "hrn:hrs:orgs:sample-10000020",
+            "parentHrn": "hrn:hrs:orgs:sample-10000001",
+            "active": true
+          },
+          {
+            "id": "10000021",
+            "name": "Wabbit Studies",
+            "hrn": "hrn:hrs:orgs:sample-10000021",
+            "parentHrn": "hrn:hrs:orgs:sample-10000020",
+            "active": true
+          }
+        ]
+      }
+    }
+  },
+  "says that the units held are current": {
+    "request": {
+      "method": "GET",
+      "path": "/api/v1/orgs",
+      "roles": [
+        "Searcher"
+      ],
+      "headers": {
+        "if-none-match": "W/<etag>"
+      }
+    },
+    "answer": {
+      "status": 304,
+      "headers": {
+        "ETag": "<etag>",
+        "Cache-Control": "private, no-cache"
+      }
+    }
+  },
+  "lists the roles": {
+    "request": {
+      "method": "GET",
+      "path": "/api/v1/roles",
+      "roles": [
+        "Searcher"
+      ]
+    },
+    "answer": {
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "private, no-cache",
+        "X-Content-Type-Options": "nosniff",
+        "ETag": "<etag>"
+      },
+      "body": {
+        "roles": [
+          {
+            "hrn": "hrn:hrs:lists:roles/dept-admin",
+            "name": "Department Administrator",
+            "description": "The Department Administrator role (sample)"
+          },
+          {
+            "hrn": "hrn:hrs:lists:roles/grants-manager",
+            "name": "Grants Manager",
+            "description": "The Grants Manager role (sample)"
+          },
+          {
+            "hrn": "hrn:hrs:lists:roles/irb-general-user",
+            "name": "IRB General User",
+            "description": "The IRB General User role (sample)"
+          },
+          {
+            "hrn": "hrn:hrs:lists:roles/irb-reviewer",
+            "name": "IRB Reviewer",
+            "description": "The IRB Reviewer role (sample)"
+          },
+          {
+            "hrn": "hrn:hrs:lists:roles/pi",
+            "name": "Principal Investigator",
+            "description": "The Principal Investigator role (sample)"
+          },
+          {
+            "hrn": "hrn:hrs:lists:roles/site-user",
+            "name": "Site User",
+            "description": "The Site User role (sample)"
+          },
+          {
+            "hrn": "hrn:hrs:lists:roles/sponsored-programs",
+            "name": "Sponsored Programs Officer",
+            "description": "The Sponsored Programs Officer role (sample)"
+          }
+        ]
+      }
+    }
+  },
+  "says that the roles held are current": {
+    "request": {
+      "method": "GET",
+      "path": "/api/v1/roles",
+      "roles": [
+        "Searcher"
+      ],
+      "headers": {
+        "if-none-match": "W/<etag>"
+      }
+    },
+    "answer": {
+      "status": 304,
+      "headers": {
+        "ETag": "<etag>",
+        "Cache-Control": "private, no-cache"
+      }
+    }
+  },
+  "refuses a request for a path it doesn't have": {
+    "request": {
+      "method": "GET",
+      "path": "/api/v1/nothing"
+    },
+    "answer": {
+      "status": 404,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "body": {
+        "error": "NOT_FOUND",
+        "message": "No route GET /api/v1/nothing"
+      }
+    }
+  },
+  "refuses a request for a version it doesn't have": {
+    "request": {
+      "method": "POST",
+      "path": "/api/v2/people/search",
+      "body": {
+        "lastName": "Duck"
+      }
+    },
+    "answer": {
+      "status": 404,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "body": {
+        "error": "NOT_FOUND",
+        "message": "No route POST /api/v2/people/search"
+      }
+    }
+  },
+  "refuses a request to read the search": {
+    "request": {
+      "method": "GET",
+      "path": "/api/v1/people/search"
+    },
+    "answer": {
+      "status": 405,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
+        "Allow": "POST"
+      },
+      "body": {
+        "error": "METHOD_NOT_ALLOWED",
+        "message": "Method not allowed"
+      }
+    }
+  },
+  "refuses a request to change the units": {
+    "request": {
+      "method": "DELETE",
+      "path": "/api/v1/orgs"
+    },
+    "answer": {
+      "status": 405,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
+        "Allow": "GET"
+      },
+      "body": {
+        "error": "METHOD_NOT_ALLOWED",
+        "message": "Method not allowed"
+      }
+    }
+  },
+  "refuses a request to post to the token exchange": {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/token/porky"
+    },
+    "answer": {
+      "status": 405,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
+        "Allow": "GET"
+      },
+      "body": {
+        "error": "METHOD_NOT_ALLOWED",
+        "message": "Method not allowed"
+      }
+    }
+  },
+  "refuses a request with no JWT": {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/people/search",
+      "body": {
+        "lastName": "Duck"
+      }
+    },
+    "answer": {
+      "status": 401,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
+        "WWW-Authenticate": "Bearer"
+      },
+      "body": {
+        "error": "NO_TOKEN",
+        "message": "Send a JWT from the token exchange: Authorization: Bearer <JWT>"
+      }
+    }
+  },
+  "refuses a request with a malformed JWT": {
+    "request": {
+      "method": "GET",
+      "path": "/api/v1/orgs"
+    },
+    "answer": {
+      "status": 401,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
+        "WWW-Authenticate": "Bearer"
+      },
+      "body": {
+        "error": "INVALID_JWT",
+        "message": "The JWT is malformed"
+      }
+    }
+  },
+  "refuses a request by a role that grants nothing": {
+    "request": {
+      "method": "GET",
+      "path": "/api/v1/orgs",
+      "roles": [
+        "Overlord"
+      ]
+    },
+    "answer": {
+      "status": 403,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "body": {
+        "error": "FORBIDDEN",
+        "action": "lists:read",
+        "message": "The token's roles (Overlord) don't grant lists:read"
+      }
+    }
+  },
+  "refuses a request by no role": {
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/people/search",
+      "roles": [],
+      "body": {
+        "lastName": "Duck"
+      }
+    },
+    "answer": {
+      "status": 403,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "body": {
+        "error": "FORBIDDEN",
+        "action": "people:search",
+        "message": "The token's roles (none) don't grant people:search"
+      }
+    }
+  },
+  "refuses a request with an expired JWT": {
+    "request": {
+      "method": "GET",
+      "path": "/api/v1/orgs"
+    },
+    "answer": {
+      "status": 401,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
+        "WWW-Authenticate": "Bearer"
+      },
+      "body": {
+        "error": "INVALID_JWT",
+        "message": "The JWT has expired: exchange the API token for a new one"
+      }
+    }
+  },
+  "refuses a request with a forged JWT": {
+    "request": {
+      "method": "GET",
+      "path": "/api/v1/orgs"
+    },
+    "answer": {
+      "status": 401,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
+        "WWW-Authenticate": "Bearer"
+      },
+      "body": {
+        "error": "INVALID_JWT",
+        "message": "The JWT was not signed by this service"
+      }
+    }
+  },
+  "refuses a request with a JWT for another service": {
+    "request": {
+      "method": "GET",
+      "path": "/api/v1/orgs"
+    },
+    "answer": {
+      "status": 401,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
+        "WWW-Authenticate": "Bearer"
+      },
+      "body": {
+        "error": "INVALID_JWT",
+        "message": "The JWT is not for this API"
+      }
+    }
+  },
+  "refuses a request over the rate limit": {
+    "request": {
+      "method": "GET",
+      "path": "/api/v1/orgs",
+      "roles": [
+        "Overlord"
+      ]
+    },
+    "answer": {
+      "status": 429,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
+        "Retry-After": "55"
+      },
+      "body": {
+        "error": "RATE_LIMITED",
+        "message": "More than 1 requests this minute"
+      }
+    }
+  },
+  "exchanges an API token for a JWT": {
+    "request": {
+      "method": "GET",
+      "path": "/api/v1/token/porky"
+    },
+    "answer": {
+      "status": 200,
+      "headers": {
+        "Content-Type": "text/plain; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "body": "<jwt>"
+    }
+  },
+  "refuses to exchange no token": {
+    "request": {
+      "method": "GET",
+      "path": "/api/v1/token/porky"
+    },
+    "answer": {
+      "status": 401,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
+        "WWW-Authenticate": "Bearer"
+      },
+      "body": {
+        "error": "INVALID_TOKEN",
+        "message": "The API token was refused"
+      }
+    }
+  },
+  "refuses to exchange a wrong token": {
+    "request": {
+      "method": "GET",
+      "path": "/api/v1/token/porky"
+    },
+    "answer": {
+      "status": 401,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
+        "WWW-Authenticate": "Bearer"
+      },
+      "body": {
+        "error": "INVALID_TOKEN",
+        "message": "The API token was refused"
+      }
+    }
+  },
+  "refuses to exchange someone else's token": {
+    "request": {
+      "method": "GET",
+      "path": "/api/v1/token/bugs"
+    },
+    "answer": {
+      "status": 401,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
+        "WWW-Authenticate": "Bearer"
+      },
+      "body": {
+        "error": "WRONG_USER",
+        "message": "The API token is not this user's"
+      }
+    }
+  },
+  "refuses to exchange an expired token": {
+    "request": {
+      "method": "GET",
+      "path": "/api/v1/token/porky"
+    },
+    "answer": {
+      "status": 401,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
+        "WWW-Authenticate": "Bearer"
+      },
+      "body": {
+        "error": "TOKEN_EXPIRED",
+        "message": "The API token is expired"
+      }
+    }
+  },
+  "refuses to exchange the token of someone who lost the role": {
+    "request": {
+      "method": "GET",
+      "path": "/api/v1/token/porky"
+    },
+    "answer": {
+      "status": 401,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
+        "WWW-Authenticate": "Bearer"
+      },
+      "body": {
+        "error": "NO_API_ROLE",
+        "message": "The token's owner no longer holds a role allowing API tokens"
+      }
+    }
+  },
+  "refuses to exchange a revoked token": {
+    "request": {
+      "method": "GET",
+      "path": "/api/v1/token/porky"
+    },
+    "answer": {
+      "status": 401,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
+        "WWW-Authenticate": "Bearer"
+      },
+      "body": {
+        "error": "TOKEN_REVOKED",
+        "message": "The API token is revoked"
+      }
+    }
+  },
+  "refuses to exchange a token over the rate limit": {
+    "request": {
+      "method": "GET",
+      "path": "/api/v1/token/porky"
+    },
+    "answer": {
+      "status": 429,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
+        "Retry-After": "55"
+      },
+      "body": {
+        "error": "RATE_LIMITED",
+        "message": "More than 1 requests this minute"
+      }
+    }
+  }
+}
