@@ -1,7 +1,7 @@
 # Deploying a landscape
 
-One stack per landscape, `person-lookup-<landscape>` (`lib/PersonLookupStack.ts`), plus the us-east-1 edge-lambda
-stack the Shibboleth construct adds (`lib/SignIn.ts`). Use `AWS_PROFILE=infnprd` for every command here.
+One stack per landscape, `res-admin-api-<landscape>` (`lib/ResearchAdminApiStack.ts`), plus the us-east-1
+edge-lambda stack the Shibboleth construct adds (`lib/SignIn.ts`). Use `AWS_PROFILE=infnprd` for every command here.
 
 ## What the stack makes
 
@@ -9,7 +9,7 @@ stack the Shibboleth construct adds (`lib/SignIn.ts`). Use `AWS_PROFILE=infnprd`
 |---|---|
 | Tables | `<stack>-orgs`, `-roles`, `-access`, `-tokens` (`owner-index`), `-rate` (TTL), `-audit` (`actor-index`, TTL). Destroyed with the stack. |
 | UI Lambda `<stack>-ui` | The page and its `/api` routes, on a Function URL only CloudFront may use (origin verification), behind CloudFront and the Shibboleth edge functions at `ORIGIN.subdomain`. |
-| API Lambda `<stack>-api` | The token exchange and `/api/v1/*` on its own Function URL (HTTPS, AWS's certificate), no CloudFront, reserved concurrency (`LAMBDA.api.reservedConcurrency`, default 10). Its URL is the stack output `ApiUrl` and the SSM parameter `/person-lookup/<landscape>/api-url`. |
+| API Lambda `<stack>-api` | The token exchange and `/api/v1/*` on its own Function URL (HTTPS, AWS's certificate), no CloudFront, reserved concurrency (`LAMBDA.api.reservedConcurrency`, default 10). Its URL is the stack output `ApiUrl` and the SSM parameter `/res-admin-api/<landscape>/api-url`. |
 | Refresh Lambda `<stack>-refresh` | Rewrites the org and role tables from Huron: daily (`REFRESH.schedule`, default `cron(0 9 * * ? *)`, UTC) and once after the stack is first created (asynchronously: a failure shows in its log, not as a failed deploy). |
 
 ## How configuration reaches the Lambdas
@@ -21,7 +21,7 @@ grants the Lambdas read access and passes the names, and each Lambda reads them 
 | Secret | Owner | What | Context |
 |---|---|---|---|
 | The integration config secret | The fargate stack | CDM's and Huron's endpoints and the integration's credentials: a `Config` | `INTEGRATION_CONFIG.secret` (a name or complete ARN; default `huron-person-fargate-processor/integration/_config/<landscape>`) |
-| The service's own secret | This service, made by a harness before the first deploy; outlives the stack | `apiJwtPrivateKey`, `apiJwtKid`, `auditHmacKey`, and optionally `huronPersonConfig`: a `Partial<Config>` laid over the integration config (the service's own credentials) | `SERVICE_SECRET.secretName` (default `person-lookup/<landscape>/service`) |
+| The service's own secret | This service, made by a harness before the first deploy; outlives the stack | `apiJwtPrivateKey`, `apiJwtKid`, `auditHmacKey`, and optionally `huronPersonConfig`: a `Partial<Config>` laid over the integration config (the service's own credentials) | `SERVICE_SECRET.secretName` (default `res-admin-api/<landscape>/service`) |
 | The Shibboleth secret | Shared by the apps under `research-test.bu.edu` (`research-test/shared/shibsp`), not the fargate dashboard's | The SAML service provider key, certificate and metadata, the JWT keys that sign the sign-in cookie, and the CloudFront challenge, which the edge functions use. Only its JWT **public** key is read, at synth, for the UI Lambda. | `SHIBBOLETH.secret.secretArn` |
 
 So the config chain for the search is: the service's own credentials, then the integration config secret
@@ -31,21 +31,20 @@ with no redeploy. No secret value reaches a template or `cdk.out`.
 ## Before the first deploy
 
 1. **The certificate** (once, for every landscape): an ACM certificate in **us-east-1** for
-   `lookup.person.huron.research-test.bu.edu` and `*.lookup.person.huron.research-test.bu.edu`, validated by DNS in
-   the `research-test.bu.edu` hosted zone (the dashboard's zone, which BU delegated from `bu.edu` to the account; the
-   lookup needs no zone of its own). Both names ask for the same validation CNAME; leave it in place, as ACM renews
-   with it. The dashboard's certificate (`*.person.huron.research-test.bu.edu`) doesn't cover these hosts (a wildcard
-   covers one label). Request it as the dashboard's was (fargate `README.md`, "Dashboard DNS and Certificates"),
-   tagged with the context's `TAGS` without `Landscape`. Its ARN goes in each context's `DNS.certificateARN`.
+   `api.research-test.bu.edu` and `*.api.research-test.bu.edu`, validated by DNS in the `research-test.bu.edu` hosted
+   zone (the dashboard's zone, which BU delegated from `bu.edu` to the account; this service needs no zone of its own).
+   Both names ask for the same validation CNAME; leave it in place, as ACM renews with it. The dashboard's certificate
+   (`*.person.huron.research-test.bu.edu`) doesn't cover these hosts. Request it as the dashboard's was (fargate
+   `README.md`, "Dashboard DNS and Certificates"), tagged with the context's `TAGS` without `Landscape`. Its ARN goes in each context's `DNS.certificateARN`.
 2. **The context**: copy `context/example.context.json` to `context/<landscape>.context.json` and set the real
-   values: the account, `TAGS.Landscape`, `ORIGIN.subdomain` (`<landscape>.lookup.person.huron.research-test.bu.edu`),
+   values: the account, `TAGS.Landscape`, `ORIGIN.subdomain` (`<landscape>.api.research-test.bu.edu`),
    `DNS`, and `SHIBBOLETH`. For a `research-test.bu.edu` host, `SHIBBOLETH.secret.secretArn` is the shared service
    provider secret `research-test/shared/shibsp` and `entityId` the `entityID` in its `sp-metadata` field
    (`wildcarded.research-test.bu.edu`); the IdP's `entryPoint`, `logoutUrl` and `idpCert` are the dashboard's (one
    IdP, `shib-test.bu.edu`). That entity ID's metadata registers no assertion consumer URLs: it relies on the IdP
-   skipping that check for signed requests, and the service provider signs them. This app's cookie, `person-lookup-auth`, keeps its sign-in apart from any
-   other app's. Leave out `INTEGRATION_CONFIG` and `SERVICE_SECRET` to use the
-   default names.
+   skipping that check for signed requests, and the service provider signs them. This app's cookie,
+   `research-admin-api-auth`, keeps its sign-in apart from any other app's. Leave out `INTEGRATION_CONFIG` and
+   `SERVICE_SECRET` to use the default names.
 3. **The service's secret**, with the `LOOKUP_SERVICE_SECRET` harness (`src/services/ServiceSecret.ts`), in `.env`:
 
    ```env
@@ -95,7 +94,7 @@ The CloudFormation console's tree view shows `tables`, `lambdas` (`ui`, `api`, `
    ```
 
    It is also the way back in should the service lose every Admin (it doesn't apply the page's last-Admin rule).
-2. **Sign in** at `https://<landscape>.lookup.person.huron.research-test.bu.edu/`. Whether the IdP accepts the new
+2. **Sign in** at `https://<landscape>.api.research-test.bu.edu/`. Whether the IdP accepts the new
    host's assertion consumer URL is known only now (`shib-test.bu.edu` accepted the dashboard's
    `research-test.bu.edu` hosts with the SP entity ID unchanged).
 3. **Check it** as the local server was checked: a search by BUID and by name, the picklists (filled by the first

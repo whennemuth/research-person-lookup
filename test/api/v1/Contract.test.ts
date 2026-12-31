@@ -385,7 +385,7 @@ describe('version 1 of the API', () => {
         expect(await ask(`refuses to exchange ${name}`, request)).toMatchObject({ status: 401, body: { error } });
       const { token, record } = await issue();
       await refused('no token', { method: 'GET', path: TOKEN }, 'INVALID_TOKEN');
-      await refused('a wrong token', exchange('rpl_nonsense'), 'INVALID_TOKEN');
+      await refused('a wrong token', exchange('raa_nonsense'), 'INVALID_TOKEN');
       await refused('someone else\'s token', exchange(token, '/api/v1/token/bugs'), 'WRONG_USER');
       const old = await issue({ expiresAt: '2020-01-01T00:00:00.000Z', now: new Date('2019-01-01') });
       await refused('an expired token', exchange(old.token), 'TOKEN_EXPIRED');

@@ -65,8 +65,8 @@ describe('the service secret', () => {
   it('is read only where the environment names it, and missing is an error', async () => {
     expect(await serviceSecretFromEnvironment({}, reader({}))).toEqual({});
     const values = newServiceSecretValues();
-    const client = reader({ 'person-lookup/preview/service': JSON.stringify(values) });
-    expect(await serviceSecretFromEnvironment({ [SERVICE_SECRET_NAME]: 'person-lookup/preview/service' }, client)).toEqual(values);
+    const client = reader({ 'res-admin-api/preview/service': JSON.stringify(values) });
+    expect(await serviceSecretFromEnvironment({ [SERVICE_SECRET_NAME]: 'res-admin-api/preview/service' }, client)).toEqual(values);
     await expect(serviceSecretFromEnvironment({ [SERVICE_SECRET_NAME]: 'nothing' }, client)).rejects.toThrow(/does not exist.*LOOKUP_SERVICE_SECRET/);
   });
 });
@@ -123,7 +123,7 @@ describe('the services, deployed', () => {
   });
 
   it('let the API take its own URL from its requests in Lambda', async () => {
-    process.env.AWS_LAMBDA_FUNCTION_NAME = 'person-lookup-test-api';
+    process.env.AWS_LAMBDA_FUNCTION_NAME = 'res-admin-api-test-api';
     await ServiceProvider.load(async () => newServiceSecretValues());
     const event = {
       version: '2.0', routeKey: '$default', rawPath: '/api/v1/orgs', rawQueryString: '', headers: {}, isBase64Encoded: false,

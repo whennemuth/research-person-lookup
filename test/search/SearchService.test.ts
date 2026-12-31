@@ -334,7 +334,7 @@ describe('the search\'s sources', () => {
     expect(one(await service.search(criteria({ sourceIdentifier: sampleBuid(1) }), searcher)).display.firstName).toBe('Bugs');
 
     ServiceProvider.reset();
-    Object.assign(process.env, { AWS_LAMBDA_FUNCTION_NAME: 'person-lookup-ui' });
+    Object.assign(process.env, { AWS_LAMBDA_FUNCTION_NAME: 'res-admin-api-ui' });
     expect(ServiceProvider.sources()).toBe('live');
   });
 });

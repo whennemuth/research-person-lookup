@@ -1,10 +1,10 @@
 {
-  "STACK_ID": "person-lookup",
+  "STACK_ID": "res-admin-api",
   "ACCOUNT": "123456789012",
   "REGION": "us-east-2",
   "TAGS": {
     "Service": "research-administration",
-    "Function": "person-lookup",
+    "Function": "res-admin-api",
     "Landscape": "example"
   },
   "DNS": {
@@ -14,7 +14,7 @@
   "ORIGIN": {
     "originType": "function-url",
     "httpsPort": 443,
-    "subdomain": "example.lookup.person.huron.research-test.bu.edu",
+    "subdomain": "example.api.research-test.bu.edu",
     "appAuthorization": true
   },
   "APP_LOGIN_HEADER": "SHIB-HANDLER",
@@ -37,7 +37,7 @@
     "secret": "huron-person-fargate-processor/integration/_config/example"
   },
   "SERVICE_SECRET": {
-    "secretName": "person-lookup/example/service"
+    "secretName": "res-admin-api/example/service"
   },
   "ACCESS_CONTACT": "the research administration systems team",
   "LAMBDA": {

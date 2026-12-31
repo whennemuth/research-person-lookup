@@ -68,7 +68,7 @@ describe('the API\'s JWTs', () => {
 });
 
 describe('API tokens', () => {
-  it('are rpl_<id>_<secret>, and only a hash of the secret is kept', () => {
+  it('are raa_<id>_<secret>, and only a hash of the secret is kept', () => {
     const { token, record } = newToken({ owner: 'porky', label: 'sync', now: NOW });
     const parsed = parseToken(token)!;
     expect(parsed.tokenId).toBe(record.tokenId);
@@ -77,7 +77,7 @@ describe('API tokens', () => {
     expect(secretMatches(parsed.secret, record)).toBe(true);
     expect(secretMatches(parsed.secret.slice(0, -1) + 'x', record)).toBe(false);
     expect(viewOf(record, NOW)).not.toHaveProperty('secretHash');
-    for (const bad of ['', 'rpl_', 'xyz_0123456789abcdef_' + 'a'.repeat(43), 'rpl_0123456789ABCDEF_' + 'a'.repeat(43), 'rpl_0123456789abcdef_short']) {
+    for (const bad of ['', 'raa_', 'xyz_0123456789abcdef_' + 'a'.repeat(43), 'raa_0123456789ABCDEF_' + 'a'.repeat(43), 'raa_0123456789abcdef_short']) {
       expect(parseToken(bad)).toBeUndefined();
     }
   });

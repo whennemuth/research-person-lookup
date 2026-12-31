@@ -20,7 +20,7 @@ import { OnePerson, PERSON_TYPES, PeoplePage, PersonDetails, PersonSummary, Unit
 import { RoleEntry, UnitEntry } from './Picklists';
 
 /** The API's version, as its paths have it (/api/v1), and the document's: raise the document's when the API changes */
-export const DOCUMENT_VERSION = '1.0.0';
+export const DOCUMENT_VERSION = '1.0.1';
 
 type Schema = Record<string, unknown>;
 /** A schema for every field of T, and no other */
@@ -202,10 +202,11 @@ export const openApiDocument = (apiUrl?: string): Schema => {
   return {
     openapi: '3.0.3',
     info: {
-      title: 'Research person lookup API',
+      title: 'Research admin API',
       version: DOCUMENT_VERSION,
       description: [
-        'Find BU people by BUID, email, name, unit, person type or Huron role, from a program. The service stores no person data: each search asks the BU source (CDM) or Huron as it is made.',
+        'Lookups for research administration, for programs to call. Today it finds **BU people**, by BUID, email, name, unit, person type or Huron role; other lookups may join it.',
+        'The service stores no person data: each search asks the BU source (CDM) or Huron as it is made.',
         'An **API token** is issued on this service\'s web page. Exchange it for a **JWT**, and send the JWT with every other request.',
         'The API is for programs, server to server: it sends no CORS headers, so a browser page can\'t call it.',
         `Each API token may make ${DEFAULT_REQUESTS_PER_MINUTE} requests a minute, exchanges and calls alike, unless the landscape sets another limit.`,
@@ -329,7 +330,7 @@ export const openApiDocument = (apiUrl?: string): Schema => {
     },
     components: {
       securitySchemes: {
-        apiToken: { type: 'http', scheme: 'bearer', bearerFormat: 'rpl_<id>_<secret>', description: 'The API token, for the exchange only' },
+        apiToken: { type: 'http', scheme: 'bearer', bearerFormat: 'raa_<id>_<secret>', description: 'The API token, for the exchange only' },
         jwt: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT', description: 'The JWT from the exchange' }
       },
       schemas: {

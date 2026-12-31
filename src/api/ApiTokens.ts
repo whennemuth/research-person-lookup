@@ -1,13 +1,13 @@
 /**
  * API tokens: long-lived, issued on the tokens tab, exchanged for the API's short-lived JWTs. A token reads
- * `rpl_<tokenId>_<secret>`: the tokenId (16 hex characters) finds the item, the secret (32 random bytes, base64url)
+ * `raa_<tokenId>_<secret>`: the tokenId (16 hex characters) finds the item, the secret (32 random bytes, base64url)
  * proves it. Only a SHA-256 of the secret is stored, so the token is shown once, when issued, and never again.
  */
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand, ScanCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
 import { createHash, randomBytes, timingSafeEqual } from 'crypto';
 
-export const TOKEN_PREFIX = 'rpl_';
+export const TOKEN_PREFIX = 'raa_';
 const TOKEN_ID = /^[0-9a-f]{16}$/;
 
 /** A token as stored: everything but the secret */

@@ -7,7 +7,7 @@ import { BucketDeployment, Source } from 'aws-cdk-lib/aws-s3-deployment';
 import { Construct } from 'constructs';
 import { loadContext } from '../context/loadContext';
 import { ConsoleTreeAspect, SIGN_IN_ID } from '../lib/ConsoleTree';
-import { PersonLookupStack } from '../lib/PersonLookupStack';
+import { ResearchAdminApiStack } from '../lib/ResearchAdminApiStack';
 
 type Resources = Record<string, any>;
 
@@ -18,7 +18,7 @@ type Resources = Record<string, any>;
 const synth = (placed: boolean): Resources => {
   const { context } = loadContext('no-such-landscape');
   const app = new cdk.App({ context: { 'aws:cdk:bundling-stacks': [], 'aws:cdk:enable-path-metadata': true } });
-  const stack = new PersonLookupStack(app, 'lookup', { context, env: { account: '123456789012', region: 'us-east-2' } });
+  const stack = new ResearchAdminApiStack(app, 'lookup', { context, env: { account: '123456789012', region: 'us-east-2' } });
   const signIn = new Construct(stack, SIGN_IN_ID);
   const bucket = new Bucket(signIn, 'bucket', { autoDeleteObjects: true, removalPolicy: cdk.RemovalPolicy.DESTROY });
   new BucketDeployment(signIn, 'deployment', { destinationBucket: bucket, sources: [Source.data('a.txt', 'a')] });

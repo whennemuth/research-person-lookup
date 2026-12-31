@@ -198,9 +198,9 @@ describe('the local server\'s handlers', () => {
   it('shows on Your role the guide of every role a person\'s roles cover, most capable first, then the overview', async () => {
     const guidesOf = async (user: string) => [...(await as(user)('GET', '/')).body.matchAll(/<button[^>]*data-guide="([\w-]+)"[^>]*>([^<]*)</g)]
       .map(match => `${match[1]}:${match[2]}`);
-    expect(await guidesOf('bugs')).toEqual(['admin:Admin', 'api-user:ApiUser', 'searcher:Searcher', 'overview:How Person Lookup works']);
-    expect(await guidesOf('porky')).toEqual(['api-user:ApiUser', 'searcher:Searcher', 'overview:How Person Lookup works']);
-    expect(await guidesOf('daffy')).toEqual(['searcher:Searcher', 'overview:How Person Lookup works']);
+    expect(await guidesOf('bugs')).toEqual(['admin:Admin', 'api-user:ApiUser', 'searcher:Searcher', 'overview:How the Research admin API works']);
+    expect(await guidesOf('porky')).toEqual(['api-user:ApiUser', 'searcher:Searcher', 'overview:How the Research admin API works']);
+    expect(await guidesOf('daffy')).toEqual(['searcher:Searcher', 'overview:How the Research admin API works']);
     const page = (await as('daffy')('GET', '/')).body;
     // The first guide is shown and the rest hidden; a diagram arrives as its source, for Mermaid in the browser
     expect(page).toMatch(/<article class="guide" id="guide-searcher" role="tabpanel" >/);
@@ -333,7 +333,7 @@ describe('the local server\'s handlers', () => {
 
     it('gives the token once, and keeps only a hash of its secret', async () => {
       const { porky, token, issued: view } = await issued();
-      expect(token).toMatch(/^rpl_[0-9a-f]{16}_[A-Za-z0-9_-]{43}$/);
+      expect(token).toMatch(/^raa_[0-9a-f]{16}_[A-Za-z0-9_-]{43}$/);
       expect(view).toMatchObject({ owner: 'porky', label: 'nightly sync', status: 'active' });
       expect(view.secretHash).toBeUndefined();
       const secret = token.split('_').slice(2).join('_');
@@ -633,7 +633,7 @@ describe('the local server\'s handlers', () => {
       await porky.api('GET', '/api/v1/token/bugs', bearer(token));
       await porky.api('GET', '/api/v1/token/porky', bearer(token.slice(0, -3) + 'abc'));
       // A token that doesn't exist, and a call with no JWT: not recorded
-      await porky.api('GET', '/api/v1/token/porky', bearer('rpl_0123456789abcdef_' + 'a'.repeat(43)));
+      await porky.api('GET', '/api/v1/token/porky', bearer('raa_0123456789abcdef_' + 'a'.repeat(43)));
       await porky.api('POST', '/api/v1/people/search', {}, { lastName: 'Bunny' });
       await porky.api('POST', '/api/v1/people/search', bearer(jwt), { email: 'bugs@example.edu' });
       await porky.api('GET', '/api/v1/orgs', bearer(jwt));
@@ -670,7 +670,7 @@ describe('the local server\'s handlers', () => {
   });
 
   describe('in Lambda', () => {
-    const LAMBDA = { AWS_LAMBDA_FUNCTION_NAME: 'person-lookup-ui', ORIGIN_VERIFY_SECRET: 'from-cloudfront' };
+    const LAMBDA = { AWS_LAMBDA_FUNCTION_NAME: 'res-admin-api-ui', ORIGIN_VERIFY_SECRET: 'from-cloudfront' };
 
     it('refuses a request that didn\'t come through CloudFront', async () => {
       jest.spyOn(console, 'warn').mockImplementation(() => undefined);

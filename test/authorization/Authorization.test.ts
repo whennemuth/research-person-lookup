@@ -102,8 +102,8 @@ describe('the DynamoDB access store', () => {
     const saved = process.env.ACCESS_TABLE;
     delete process.env.ACCESS_TABLE;
     expect(() => DynamoDbAccessStore.fromEnvironment()).toThrow('ACCESS_TABLE, which is not set');
-    process.env.ACCESS_TABLE = 'person-lookup-preview-access';
-    expect(DynamoDbAccessStore.fromEnvironment('us-east-2').tableName).toBe('person-lookup-preview-access');
+    process.env.ACCESS_TABLE = 'res-admin-api-preview-access';
+    expect(DynamoDbAccessStore.fromEnvironment('us-east-2').tableName).toBe('res-admin-api-preview-access');
     saved === undefined ? delete process.env.ACCESS_TABLE : process.env.ACCESS_TABLE = saved;
   });
 });

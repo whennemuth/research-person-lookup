@@ -22,7 +22,7 @@ import { ACTOR_INDEX } from '../src/audit/AuditStore';
 import { ORG_KEY, ROLE_KEY } from '../src/lists/ListStores';
 import { FunctionKind, TableKind, apiUrlParameterName, functionName, tableName } from './ResourceNames';
 
-export type PersonLookupStackProps = StackProps & {
+export type ResearchAdminApiStackProps = StackProps & {
   context: IContext;
   /**
    * The sign-in's JWT public key (PEM), read at synth from the Shibboleth secret (lib/SignIn.ts): the UI Lambda
@@ -48,7 +48,7 @@ export type SecretReference = { nameOrArn: string; region: string; grantArn: str
  * service's own (its keys and credentials, made by the LOOKUP_SERVICE_SECRET harness before the first deploy). The
  * Lambdas are granted read access and read them when they start, so no secret value reaches a template.
  */
-export class PersonLookupStack extends Stack {
+export class ResearchAdminApiStack extends Stack {
   readonly context: IContext;
   readonly tables: Record<TableKind, Table>;
   readonly functions: Record<FunctionKind, NodejsFunction>;
@@ -59,7 +59,7 @@ export class PersonLookupStack extends Stack {
   readonly integrationSecret: SecretReference;
   readonly serviceSecret: SecretReference;
 
-  constructor(scope: Construct, id: string, props: PersonLookupStackProps) {
+  constructor(scope: Construct, id: string, props: ResearchAdminApiStackProps) {
     super(scope, id, props);
     const { context, jwtPublicKey, authCookieName } = props;
     this.context = context;
@@ -163,7 +163,7 @@ export class PersonLookupStack extends Stack {
     new StringParameter(this, 'api-url', {
       parameterName: apiUrlParameterName(STACK_ID, Landscape),
       stringValue: this.apiFunctionUrl.url,
-      description: `The research person lookup's API (${Landscape})`
+      description: `The Research admin API's URL (${Landscape})`
     });
     new CfnOutput(this, 'ApiUrl', { value: this.apiFunctionUrl.url, description: 'The API (docs/API.md)' });
     if (context.ORIGIN?.subdomain) {

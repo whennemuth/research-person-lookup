@@ -5,19 +5,19 @@
  * dashboard/), for an always-authenticated app with a sign-in of its own.
  *
  * Every step here needs AWS at synth: the construct checks the hosted zone, the certificate and the Shibboleth
- * secret, and the JWT public key is read from that secret. So the CDK tests build PersonLookupStack without it.
+ * secret, and the JWT public key is read from that secret. So the CDK tests build ResearchAdminApiStack without it.
  */
 import { OriginFunctionUrl, OriginType, SecretsManagerSecret, ShibbolethAtEdgeConstruct } from 'shibboleth-sp-at-edge';
 import { IContext } from '../context/IContext';
 import { SIGN_IN_ID } from './ConsoleTree';
-import { PersonLookupStack } from './PersonLookupStack';
+import { ResearchAdminApiStack } from './ResearchAdminApiStack';
 
 /**
- * The JWT cookie this app's edge functions set and its UI Lambda reads, when the context names none. It differs from
- * the dashboard's (the dashboard's shared cookie is scoped to person.huron..., which this app's hosts are under), so
- * the two apps' sign-ins never mix even where they share the Shibboleth secret and its JWT keys.
+ * The JWT cookie this app's edge functions set and its UI Lambda reads, when the context names none. It is this
+ * app's own, so its sign-in never mixes with another app's under research-test.bu.edu, even one that shares the
+ * Shibboleth secret and its JWT keys.
  */
-export const AUTH_COOKIE_NAME = 'person-lookup-auth';
+export const AUTH_COOKIE_NAME = 'research-admin-api-auth';
 
 /** The context with the cookie name set */
 export const signInContext = (context: IContext): IContext => ({
@@ -49,7 +49,7 @@ export const readJwtPublicKey = async (context: IContext): Promise<string> => {
 };
 
 /** Put CloudFront and the sign-in in front of the stack's UI Function URL */
-export const addSignIn = async (stack: PersonLookupStack, context: IContext): Promise<ShibbolethAtEdgeConstruct> => {
+export const addSignIn = async (stack: ResearchAdminApiStack, context: IContext): Promise<ShibbolethAtEdgeConstruct> => {
   // The construct fronts the Function URL, so it needs the URL in its context
   const origin: OriginFunctionUrl = {
     ...(context.ORIGIN ?? { httpsPort: 443, appAuthorization: true }),

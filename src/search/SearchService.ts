@@ -1,5 +1,5 @@
 /**
- * The search: which system to ask, how, and what was found. No Lambda or HTTP here, and nothing of the API's versions:
+ * The people search: which system to ask, how, and what was found. No Lambda or HTTP here, and nothing of the API's versions:
  * each version makes the criteria from its request, sets the options, and words the result (src/api/README.md).
  *
  * Rules (the plan's "Search rules"):

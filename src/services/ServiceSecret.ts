@@ -174,7 +174,7 @@ if (require.main === module) {
         const { TAGS } = context;
         const result = await client.send(new CreateSecretCommand({
           Name: name,
-          Description: `The research person lookup's own keys and credentials (${TAGS.Landscape})`,
+          Description: `The Research admin API's own keys and credentials (${TAGS.Landscape})`,
           SecretString: JSON.stringify(values),
           Tags: Object.entries(TAGS).filter(([, value]) => value).map(([Key, Value]) => ({ Key, Value: `${Value}` }))
         }));

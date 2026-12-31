@@ -1,8 +1,9 @@
-# research-person-lookup: project memory
+# research-admin-api: project memory
 
-A person lookup service over the BU CDM source API and Huron, storing no person data. How to run it, the layout and
-the checks are in [README.md](README.md); read the section you need. Workspace-wide rules are in the workspace
-`.claude/CLAUDE.md`.
+The Research admin API: a lookup service for research administration over the BU CDM source API and Huron, storing no
+person data. It finds people today and may take on other lookups, so keep what is only about people under names and
+headings that say so, and don't announce a lookup nobody has decided on. How to run it, the layout and the checks are in
+[README.md](README.md); read the section you need. Workspace-wide rules are in the workspace `.claude/CLAUDE.md`.
 
 ## Rules
 
@@ -30,7 +31,7 @@ the checks are in [README.md](README.md); read the section you need. Workspace-w
   | How the API is versioned, or what its versions share | `src/api/README.md` |
   | The page's tabs, buttons or `/api` routes | The guides that name them, README "Run it locally" and "Roles and routes" (diagram and tables), the help text in `templates/` |
   | Roles, or what one can do | `guides/` (the role's, those above it, `overview.md`), README "Roles and routes", the specification's descriptions |
-  | How a search works | README ("Why use it", "The search"), `docs/API.md`, `guides/overview.md`, `guides/searcher.md`, the specification's descriptions |
+  | How a search works | README ("Finding people", "The people search"), `docs/API.md`, `guides/overview.md`, `guides/searcher.md`, the specification's descriptions |
   | The audit, tokens or retention | README, `guides/admin.md`, `guides/api-user.md`, `guides/overview.md` |
   | Settings, secrets, the stack | `docs/DEPLOYMENT.md`, `context/example.context.json`, `example-env.md`, `scripts/LocalLaunch.env.example`, README's variable tables |
   | Files or directories | README "Layout", and header comments that name them |
@@ -45,7 +46,8 @@ the checks are in [README.md](README.md); read the section you need. Workspace-w
 ## Gotchas
 
 - **The stack name stays within 25 characters** (`lib/StackName.ts`): the Shibboleth construct names a bucket
-  `<stack name>-context-config-<account>-<region>`. `STACK_ID` is `person-lookup`, not the project name.
+  `<stack name>-context-config-<account>-<region>`. `STACK_ID` is `res-admin-api`, as the project's name
+  (`research-admin-api`) is too long.
 - **Never move or rename a construct to tidy the CloudFormation console's tree**: its logical id would change, and a
   deploy would replace it (or fail, as the tables, Lambdas and log groups have fixed names). `lib/ConsoleTree.ts` sets
   where each resource shows; give a new one a place there (`test/ConsoleTree.test.ts` fails on a new top-level group).
@@ -97,7 +99,8 @@ the checks are in [README.md](README.md); read the section you need. Workspace-w
   request. Audit tests check that no searched value reaches the trail: keep them.
 - **`src/api/v1/OpenApi.ts` is the API's specification** (the page's API tab): change it with the API's routes,
   parameters, answers or errors. The build and `test/api/v1/OpenApi.test.ts` catch most drift, but not its prose.
-  `docs/API.md` is the client developers' guide: how to get access and how a search works, never the parameters or codes again.
+  `docs/API.md` is the client developers' guide: how to get access and how a search works, never the parameters or
+  codes again.
 - **The search core never learns which version is asking** (`src/search/`): a version that must behave differently sets
   a named option of `SearchOptions`, required so that every version states its choice. `test/api/Boundaries.test.ts`
   fails on an import that crosses the lines.

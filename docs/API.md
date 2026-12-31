@@ -1,7 +1,8 @@
-# Research person lookup: the API
+# Research admin API: a guide for client developers
 
-Find BU people by BUID, email, name, unit, person type or Huron role, from a program. The service stores no person
-data: each search asks the systems of record (the BU source, CDM, and Huron) as it is made.
+Lookups for research administration, for programs to call. Today the service finds **BU people**, by BUID, email, name,
+unit, person type or Huron role; other lookups may join it. It stores no person data: each search asks the systems of
+record (the BU source, CDM, and Huron) as it is made.
 
 **The routes, parameters, answers and errors are in the API's specification**, on the **API** tab of the service's web
 page, for anyone with a role. You can download it there as an OpenAPI document, for Postman or a client generator. This
@@ -9,7 +10,7 @@ guide covers the rest: how to get in, how a search works, and its limits.
 
 - [Getting access](#getting-access)
 - [The token exchange](#the-token-exchange)
-- [Searching](#searching)
+- [Searching for people](#searching-for-people)
 - [Limits](#limits)
 
 ## Getting access
@@ -42,9 +43,9 @@ What you need:
 2. **The API's URL.** The web page's **API tokens** tab shows it. It is the API Lambda's own Function URL
    (`https://<id>.lambda-url.<region>.on.aws`), which changes only if the function is replaced. Each landscape has its
    own. A program with AWS access to the account can also read it from the SSM parameter
-   `/person-lookup/<landscape>/api-url`.
+   `/res-admin-api/<landscape>/api-url`.
 3. **An API token.** Issue one on the API tokens tab, with a label saying what it's for and, if you like, an expiry
-   date. The token (`rpl_<tokenId>_<secret>`) is shown **once**: copy it into your program's secrets. The service keeps
+   date. The token (`raa_<tokenId>_<secret>`) is shown **once**: copy it into your program's secrets. The service keeps
    only a hash of it. You may hold up to 10 active tokens. To rotate one, issue a new one, switch to it, then revoke the
    old one.
 
@@ -71,7 +72,7 @@ import { AuthToken } from 'integration-huron-person';
 
 const jwt = await new AuthToken({
   authMethod: 'externalToken',
-  externalToken: process.env.LOOKUP_API_TOKEN!,   // rpl_...
+  externalToken: process.env.LOOKUP_API_TOKEN!,   // raa_...
   userId: 'porky',                                // the token owner's buPrincipal
   baseUrl: 'https://<id>.lambda-url.us-east-2.on.aws',
   loginSvcPath: '/api/v1/token/'
@@ -87,7 +88,7 @@ JWT=$(curl -s -H "Authorization: Bearer $LOOKUP_API_TOKEN" "$API_URL/api/v1/toke
 A revoked token can't be exchanged, but **JWTs it was exchanged for keep working until they expire** (an hour at most),
 since a call checks only the JWT.
 
-## Searching
+## Searching for people
 
 ```
 POST <API URL>/api/v1/people/search

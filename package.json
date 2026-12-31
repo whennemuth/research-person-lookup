@@ -1,5 +1,5 @@
 {
-  "name": "research-person-lookup",
+  "name": "research-admin-api",
   "version": "0.1.0",
   "scripts": {
     "build": "npm run build:templates && tsc",

@@ -1,15 +1,27 @@
-# Research person lookup
+# Research admin API
 
-A service other applications call to find BU people by BUID, email, name, unit, person type or Huron role. It stores
-no person data: each search asks the systems of record (the BU CDM source API and Huron's API) at request time. A
-web page behind Shibboleth sign-in offers a showcase search, API token issuance and administration of the service's
-users and roles.
+A lookup service for research administration, which other applications call for what BU's and Huron's systems of record
+hold. Today it finds [people](#finding-people); other lookups may join that one. It stores no person data: each search
+asks the systems of record (the BU CDM source API and Huron's API) at request time. A web page behind Shibboleth sign-in
+offers a showcase search, API token issuance and administration of the service's users and roles.
 
 **Why use it.** Technically, a client could call the BU CDM and Huron APIs itself, so why use this service? A search
 here is one request; without the service, the client would do the same work itself, against two systems of record
 with different APIs. In design-pattern terms the service is a **Facade**: one simple interface in front of a more
 complicated set of subsystems. Its translation of parameters and records also draws on the **Adapter** pattern, and
-its tokens, roles, rate limit and audit are what an API gateway would add. What it does for a client:
+its tokens, roles, rate limit and audit are what an API gateway would add. **A client holds one API token**, not CDM's
+or Huron's credentials; access goes by role, and every search is audited with identifying values masked.
+
+**References & Deeper dives**: 
+  - How to deploy a landscape: [The CDK app](#the-cdk-app), [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+  - The API, for client developers: [API tokens and the API](#api-tokens-and-the-api), the guide
+    [docs/API.md](docs/API.md), and the specification on the page's API tab.
+  - The rules of the people search in full: [The people search](#the-people-search) and
+    [Which system is asked](docs/API.md#which-system-is-asked).
+
+## Finding people
+
+A search finds BU people by BUID, email, name, unit, person type or Huron role. What it does for a client:
 
 - **It picks the system, and falls back.** A BUID, the most exact parameter, goes first to CDM, BU's own record, and
   a person found there is the answer. If CDM doesn't have them, the search asks Huron by BUID, then Huron with the
@@ -23,14 +35,6 @@ its tokens, roles, rate limit and audit are what an API gateway would add. What 
   them into Huron.
 - **It turns away searches that can't work** before asking anyone: no parameters, a person type alone, or a unit or
   role that doesn't exist.
-- **A client holds one API token**, not CDM's or Huron's credentials. Access goes by role, and every search is audited
-  with identifying values masked.
-
-**References & Deeper dives**: 
-  - How to deploy a landscape: [The CDK app](#the-cdk-app), [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
-  - The API, for client developers: [API tokens and the API](#api-tokens-and-the-api), the guide
-    [docs/API.md](docs/API.md), and the specification on the page's API tab.
-  - The search rules in full: [The search](#the-search) and [Search Rules](docs/API.md#which-system-is-asked).
 
 ## How it works
 
@@ -106,14 +110,14 @@ The local server needs nothing deployed and no AWS access:
   is made at start-up and tokens are kept in memory, so a restart forgets both: issue a new token after one.
 
 Settings can also go in `scripts/LocalLaunch.env` (git-ignored; copy `LocalLaunch.env.example`); flags win over them.
-`.claude/launch.json` names the server (`research-person-lookup-dev`) for the Claude desktop app's preview pane.
+`.claude/launch.json` names the server (`research-admin-api-dev`) for the Claude desktop app's preview pane.
 
 ## The CDK app
 
-One stack per landscape, `${STACK_ID}-${TAGS.Landscape}` (`person-lookup-<landscape>`), from
+One stack per landscape, `${STACK_ID}-${TAGS.Landscape}` (`res-admin-api-<landscape>`), from
 `context/<landscape>.context.json` (else `context/context.json`; both git-ignored). Without either, synth uses
 `context/example.context.json`, whose placeholder values must never be deployed. The stack name is held to 25
-characters (`lib/StackName.ts`): the Shibboleth construct names a bucket after it.
+characters (`lib/StackName.ts`), as the Shibboleth construct names a bucket after it: hence `res-`, not `research-`.
 
 ```bash
 npx cdk synth -c landscape=staging
@@ -172,7 +176,7 @@ To try a refresh (counts only; `LOOKUP_REFRESH_SOURCES=live` reads a landscape's
 npx tsx src/lists/Refresh.ts
 ```
 
-## The search
+## The people search
 
 `src/search/` decides which system to ask and how, with no Lambda or HTTP in it, and nothing of the API's
 versions. The page and the API both reach it through version 1 of the API (`src/api/v1/PeopleSearch.ts`), which checks
@@ -216,7 +220,7 @@ flowchart LR
   end
 
   subgraph edge["CloudFront"]
-    cf["Distribution for<br/>&lt;landscape&gt;.lookup.person.huron.research-test.bu.edu<br/>with the Shibboleth sign-in edge functions"]
+    cf["Distribution for<br/>&lt;landscape&gt;.api.research-test.bu.edu<br/>with the Shibboleth sign-in edge functions"]
   end
   idp["BU Shibboleth IdP"]
 
@@ -329,7 +333,7 @@ version of the API takes and answers is in its own folder (`src/api/v1/`): [src/
 explains how the API is versioned and where a change goes. Tokens are issued on the API tokens tab
 (`src/handlers/TokenRoutes.ts`), by anyone whose role grants `tokens:own`:
 
-- **A token** is `rpl_<tokenId>_<secret>` (`src/api/ApiTokens.ts`). It is shown once, when issued: the tokens table
+- **A token** is `raa_<tokenId>_<secret>` (`src/api/ApiTokens.ts`). It is shown once, when issued: the tokens table
   keeps only a SHA-256 hash of the secret. It has a label, and an optional expiry date (the end of that day, UTC).
   A person holds at most 10 active tokens; to rotate one, issue a new one, then revoke the old. A revoked token stays
   listed, revoked. An Admin sees and revokes everyone's.
@@ -363,8 +367,8 @@ curl -H "Authorization: Bearer <JWT>" -H "Content-Type: application/json" \
 | `TOKENS_TABLE`, `RATE_TABLE` | The tokens table (with its `owner-index`) and the rate table (TTL on `expiresAt`), deployed |
 
 **The specification** (`src/api/v1/OpenApi.ts`) is an OpenAPI 3.0 document of the routes, parameters, answers and
-errors. The page's API tab shows it to every role with Swagger UI, loaded from jsDelivr when the tab is first shown, and offers
-it for download (`GET /api/openapi.json`). It is read only: with no CORS, a browser page can't call the API. It is
+errors. The page's API tab shows it to every role with Swagger UI, loaded from jsDelivr when the tab is first shown, and
+offers it for download (`GET /api/openapi.json`). It is read only: with no CORS, a browser page can't call the API. It is
 written in code so that it can't drift far from the API: its limits are the code's constants and its fields and most
 error codes are keyed by the code's types, so a mismatch fails the build, and tests compare its routes with those
 served, its search parameters with what the search accepts, and its answers with real ones. To add a route, add it to
@@ -437,7 +441,7 @@ address in a label into an "Unsupported markdown: link": keep addresses out of d
 | Path | What |
 |---|---|
 | `bin/`, `context/` | The CDK app; the landscape contexts and their type (`IContext.ts`, over shibboleth-sp-at-edge's) |
-| `lib/` | The stack (`PersonLookupStack.ts`), the sign-in (`SignIn.ts`), where resources show in the CloudFormation console's tree (`ConsoleTree.ts`), the synth-time secret checks, resource names, the stack name and the tagging |
+| `lib/` | The stack (`ResearchAdminApiStack.ts`), the sign-in (`SignIn.ts`), where resources show in the CloudFormation console's tree (`ConsoleTree.ts`), the synth-time secret checks, resource names, the stack name and the tagging |
 | `src/api/` | What every version of the API shares: API tokens and their table, the JWTs, the exchange, the rate limit, and the versions served (`Versions.ts`); [how versions work](src/api/README.md) |
 | `src/api/v1/` | Version 1: its routes, the search's parameters and answers, the picklists, the errors, the specification (`OpenApi.ts`), and a harness that runs one search |
 | `src/api/v2/` | No code: a note on where a version 2 would go |

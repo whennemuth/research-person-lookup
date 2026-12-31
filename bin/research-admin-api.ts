@@ -14,7 +14,7 @@
 import * as cdk from 'aws-cdk-lib/core';
 import { loadContext } from '../context/loadContext';
 import { ConsoleTreeAspect } from '../lib/ConsoleTree';
-import { PersonLookupStack } from '../lib/PersonLookupStack';
+import { ResearchAdminApiStack } from '../lib/ResearchAdminApiStack';
 import { checkIntegrationSecret, checkServiceSecret } from '../lib/SecretChecks';
 import { addSignIn, readJwtPublicKey, signInContext } from '../lib/SignIn';
 import { stackName } from '../lib/StackName';
@@ -34,10 +34,10 @@ const main = async (): Promise<void> => {
       'which holds placeholder values only and must not be deployed. The sign-in and the secret checks are left out.');
   }
 
-  const stack = new PersonLookupStack(app, stackName(context), {
+  const stack = new ResearchAdminApiStack(app, stackName(context), {
     context,
     env: { account: ACCOUNT, region: REGION },
-    description: `Research person lookup (${TAGS.Landscape})`,
+    description: `Research admin API (${TAGS.Landscape})`,
     authCookieName: context.SHIBBOLETH.cookieName,
     jwtPublicKey: example ? undefined : await readJwtPublicKey(context)
   });
@@ -45,7 +45,7 @@ const main = async (): Promise<void> => {
   if (example) {
     // A warning, since an error would fail synth too. A deploy is refused anyway: the example names the placeholder
     // account 123456789012, which no credentials match
-    cdk.Annotations.of(stack).addWarningV2('person-lookup:example-context',
+    cdk.Annotations.of(stack).addWarningV2('research-admin-api:example-context',
       'Synthesized from context/example.context.json (placeholder values): create a context file for this landscape before deploying.');
   } else {
     const problems = [...await checkServiceSecret(stack.serviceSecret), ...await checkIntegrationSecret(stack.integrationSecret)];

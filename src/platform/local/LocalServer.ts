@@ -125,7 +125,7 @@ export const startLocalServer = async (options: { requestDecorator?: LocalReques
   requestDecorator = options.requestDecorator;
   const port = process.env.PORT || 3000;
   const server = app.listen(port, () => {
-    console.log(`Research person lookup running locally at http://localhost:${port}/ (the API at http://localhost:${port}${API_PREFIXES.join(', ')})`);
+    console.log(`Research admin API running locally at http://localhost:${port}/ (its API at http://localhost:${port}${API_PREFIXES.join(', ')})`);
   });
   server.on('error', (error: NodeJS.ErrnoException) => {
     if (error.code === 'EADDRINUSE') {

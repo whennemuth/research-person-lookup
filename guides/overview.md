@@ -1,9 +1,10 @@
-# How Person Lookup works
+# How the Research admin API works
 
-Person Lookup finds BU people, for other applications and for the people who build them. It keeps no copy of anyone's
-record: each search asks BU's systems of record, the BU source (CDM) and Huron, at the moment it's made.
+The Research admin API answers lookups for research administration, for other applications and for the people who build
+them. Today it finds BU people; other lookups may join that one. It keeps no copy of anyone's record: each search asks
+BU's systems of record, the BU source (CDM) and Huron, at the moment it's made.
 
-## One search, several steps behind it
+## Finding people: one search, several steps
 
 ```mermaid
 flowchart TD

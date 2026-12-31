@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Research person lookup</title>
+  <title>Research admin API</title>
   <style>{{{css}}}</style>
 </head>
 <body>
@@ -16,7 +16,7 @@
     <symbol id="icon-role" viewBox="0 0 24 24"><path d="M12 6.5C10 5 7 4.5 3 4.5v14c4 0 7 .5 9 2 2-1.5 5-2 9-2v-14c-4 0-7 .5-9 2zM12 6.5v14"/></symbol>
   </svg>
   <header class="bar">
-    <h1>Research person lookup</h1>
+    <h1>Research admin API</h1>
     <p>
       <span class="badge" title="The landscape">{{landscape}}</span>
       {{#live}}<span class="badge warn"><strong>live</strong> data: the {{landscape}} landscape's CDM and Huron</span>{{/live}}
@@ -150,7 +150,7 @@
         <h2>API</h2>
         <p>What a program can ask this service, and what it answers. To call the API you need an API token:
           {{#tokens}}issue one on the API tokens tab.{{/tokens}}{{^tokens}}an Admin can give you a role that issues them.{{/tokens}}</p>
-        <p><a href="/api/openapi.json" download="research-person-lookup-openapi.json">Download the specification</a>
+        <p><a href="/api/openapi.json" download="research-admin-api-openapi.json">Download the specification</a>
           <span class="hint">(OpenAPI, for Postman or a client generator)</span></p>
         <p id="api-status" role="status"></p>
         <div id="api-spec"></div>

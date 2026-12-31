@@ -5,7 +5,7 @@
  */
 import { GetSecretValueCommand, SecretsManagerClient } from '@aws-sdk/client-secrets-manager';
 import { readServiceSecret } from '../src/services/ServiceSecret';
-import { SecretReference } from './PersonLookupStack';
+import { SecretReference } from './ResearchAdminApiStack';
 
 const clientFor = (secret: SecretReference) => new SecretsManagerClient({ region: secret.region });
 
