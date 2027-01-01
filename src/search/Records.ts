@@ -90,8 +90,9 @@ export const displayFromHuron = (person: HuronPerson, orgs: OrgIndex): Display =
 const UNRESOLVED = 'unresolved:';
 
 /**
- * Run fn with console output off. DataMapper logs a record it fails to map, whole, and this service never logs person
- * data. map() is synchronous, so nothing else runs while the console is off.
+ * Run fn with console output off. DataMapper logs a record it fails to map, whole, and a CDM record can hold birth date,
+ * citizenship and compensation, which this service never logs. map() is synchronous, so nothing else runs while the
+ * console is off.
  */
 const quietly = <T>(fn: () => T): T => {
   const { log, info, warn, error } = console;
@@ -116,11 +117,20 @@ export class CdmDisplayMapper {
   constructor(private readonly params: CdmMapperParams) {}
 
   display(record: CdmRecord, orgs: OrgIndex): Display {
+    let failure: string | undefined;
     const mapper = new DataMapper({
       ...this.params,
+      errorEventProcessor: {
+        process: async (error: unknown) => {
+          failure = error instanceof Error ? error.message : 'unknown error';
+        }
+      },
       orgHrn: (sourceOrgId: string) => sourceOrgId ? orgs.byId(sourceOrgId)?.hrn ?? `${UNRESOLVED}${sourceOrgId}` : undefined
     });
     const mapped = quietly(() => mapper.map([record]));
+    if (failure !== undefined) {
+      console.error(`The CDM record of ${record.personid} could not be mapped: ${failure}`);
+    }
     const fields: Record<string, any> = Object.assign({}, ...(mapped.fieldSets[0]?.fieldValues ?? []));
     const unit = (ref?: HRNREF): UnitRef | undefined => {
       if (!ref?.hrn) {

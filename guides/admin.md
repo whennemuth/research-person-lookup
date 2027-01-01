@@ -52,6 +52,6 @@ can read the value back. Searches from the page and from programs are both recor
 | You can't | Because | Who can |
 |---|---|---|
 | Leave the service without an Admin | Someone must be able to give roles | No one: give someone else Admin first |
-| Read a masked value back | The mask is one-way | No one |
+| Read a masked value back | The mask is one-way | No one, though those who run the service can find the search in its logs, for three months |
 | Change a person's record | The service only reads CDM and Huron | Those systems' own administrators |
 | See a token's secret | Only its hash is kept | No one, not even its owner after it's issued |

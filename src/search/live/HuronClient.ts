@@ -2,12 +2,13 @@
  * A small read-only Huron client: GETs with a JWT from Huron's external-token exchange (integration-huron-person's
  * AuthToken), renewed before it expires and once on a 401.
  *
- * Why not integration-huron-person's ApiClientForJWT (which ReadPeople uses): it logs every request's full URL, and a
- * search URL carries the names and emails searched for. This service never logs person data, so its requests go
- * through here, which logs nothing and puts no URL in an error.
+ * Why not integration-huron-person's ApiClientForJWT (which ReadPeople uses): on a failure it also logs part of Huron's
+ * answer, which can hold a person's record. This client logs each request's URL and status only (RequestLog.ts), and puts
+ * no URL in an error.
  */
 import { AuthToken, TokenAuthConfig } from 'integration-huron-person';
 import { SourceError } from '../Sources';
+import { NoAnswer, loggedGet } from './RequestLog';
 
 export type HuronClientConfig = TokenAuthConfig & { baseUrl: string; timeout?: number };
 
@@ -63,13 +64,9 @@ export class HuronClient {
       const token = await this.token(attempt > 0);
       let response: Response;
       try {
-        response = await fetch(url, {
-          headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
-          signal: AbortSignal.timeout(this.config.timeout ?? 30000)
-        });
+        response = await loggedGet('Huron', url, { Authorization: `Bearer ${token}`, Accept: 'application/json' }, this.config.timeout ?? 30000);
       } catch (error) {
-        const reason = error instanceof Error && error.name === 'TimeoutError' ? 'timed out' : 'could not be reached';
-        throw new SourceError('huron', undefined, `Huron ${reason}`);
+        throw error instanceof NoAnswer ? new SourceError('huron', undefined, `Huron ${error.reason}`) : error;
       }
       if (response.status === 401 && attempt === 0) {
         continue;

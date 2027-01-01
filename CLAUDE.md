@@ -1,24 +1,28 @@
 # research-admin-api: project memory
 
-The Research admin API: a lookup service for research administration over the BU CDM source API and Huron, storing no
-person data. It finds people today and may take on other lookups, so keep what is only about people under names and
-headings that say so, and don't announce a lookup nobody has decided on. How to run it, the layout and the checks are in
-[README.md](README.md); read the section you need. Workspace-wide rules are in the workspace `.claude/CLAUDE.md`.
+The Research admin API: a lookup service for research administration over the BU CDM source API and Huron, keeping no
+copy of anyone's data. It finds people today and may take on other lookups, so keep what is only about people under
+names and headings that say so, and don't announce a lookup nobody has decided on. How to run it, the layout and the
+checks are in [README.md](README.md); read the section you need. Workspace-wide rules are in the workspace
+`.claude/CLAUDE.md`.
 
 ## Rules
 
-- **Never store identifiable person data** (names, emails, BUIDs, records) in a table, a log line or the audit trail:
-  that is why this service exists. The audit masks such values with a keyed hash.
+- **Never store identifiable person data** (names, emails, BUIDs, records) in a table or the audit trail: that is why
+  this service exists. The audit masks such values with a keyed hash. The logs may name who was searched for (below).
 - **Build and check locally first.** Every feature runs on the local server (`npm run dev`) before any CDK resource
   exists for it. Each store and source gets an interface, an in-memory implementation and a DynamoDB (or real-API)
   one, chosen in `src/services/ServiceProvider.ts`.
 - **Sample data never reaches a deployed app**: offline-only services go through `ServiceProvider.requireOffline()`,
   which refuses in Lambda. Sample people and users are cartoon characters, never real people.
 - **Live sources are read-only**: `--sources live` may read a landscape's CDM and Huron, never write to them.
-- **Never log a request URL, a search body or a record**: search URLs carry names, emails and BUIDs. So the search
-  asks Huron and CDM through its own clients (`src/search/live/`), not integration-huron-person's `ApiClientForJWT`,
-  `ReadPeople` or `BuCdmPersonDataSource`, which log URLs; `DataMapper` runs with the console off (it logs a record
-  it can't map). Errors name the parameter or the source and its status, never a value.
+- **Log each request to CDM and Huron, never a record or a credential.** `src/search/live/RequestLog.ts` logs its URL,
+  status and time, so the logs (kept three months) can be searched for a BUID, name or email: the user's decision
+  (2027-01-01), for troubleshooting, as in the person sync. A record never goes in: CDM's can hold birth date,
+  citizenship and compensation. So `DataMapper` runs with the console off (it logs a whole record it can't map) and only
+  the BUID and the error are logged, and the search keeps its own clients, as integration-huron-person's
+  `ApiClientForJWT` logs part of a failed answer. Errors, which clients see, name the parameter or the
+  source and its status, never a value.
 - **Copied files name their source** in their first comment (pi-status, the fargate dashboard): keep it accurate.
 - **The README describes the service, not its progress**: status (built, deployed, what's next) goes in
   `untracked/plan.md`.
@@ -130,7 +134,7 @@ headings that say so, and don't announce a lookup nobody has decided on. How to 
 
 - `../integration-huron-person`: the config chain (`ConfigManager`), Huron's token exchange (`AuthToken`), the sync's
   mapping (`DataMapper`, current terms) and Huron's types, installed as a packed `.tgz` from the S3 package registry.
-  Its request clients log URLs, so the search doesn't use them (Rules).
+  The search doesn't use its request clients (Rules).
 - `../integration-huron-person-fargate/dashboard`: the sign-in, roles, audit and Person lookup this project borrows
   from; `../integration-huron-person-fargate/lib/Tagging.ts`, the BU tagging copied to `lib/Tagging.ts`;
   its `lib/SingletonPlacement.ts`, whose names for CDK's helpers `lib/ConsoleTree.ts` uses. The fargate

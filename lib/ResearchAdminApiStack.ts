@@ -278,7 +278,7 @@ export class ResearchAdminApiStack extends Stack {
       timeout: Duration.seconds(settings?.timeoutSeconds ?? defaults.timeoutSeconds),
       environment,
       ...(reservedConcurrency !== undefined && { reservedConcurrentExecutions: reservedConcurrency }),
-      // Never a request URL, search body or record: the handlers log errors by name and status only
+      // These hold the BUIDs, names and emails searched for (the URLs of requests to CDM and Huron), never a record
       logGroup: new LogGroup(this, `${kind}-logs`, {
         logGroupName: `/aws/lambda/${name}`,
         retention: RetentionDays.THREE_MONTHS,

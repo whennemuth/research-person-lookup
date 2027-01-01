@@ -1,7 +1,7 @@
 /**
  * The systems of record the search asks, as interfaces: the BU CDM source API (by BUID only) and Huron. Each has a
  * real implementation (src/search/live/) and an offline stand-in over the sample people (src/services/offline/).
- * Neither ever logs a request URL, which would carry a BUID, a name or an email.
+ * The real ones log each request's URL and status (src/search/live/RequestLog.ts), never a record.
  */
 import { HuronPerson } from 'integration-huron-person';
 import { Query } from './HuronQuery';

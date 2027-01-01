@@ -29,11 +29,9 @@ describe('the live sources', () => {
   });
   afterEach(() => jest.restoreAllMocks());
 
-  /** Nothing searched, and no credential, reached the console */
-  const nothingLogged = (...values: string[]) => {
-    const logged = output.flatMap(spy => spy.mock.calls.flat().map(String)).join('\n');
-    values.forEach(value => expect(logged).not.toContain(value));
-  };
+  const logged = () => output.flatMap(spy => spy.mock.calls.flat().map(String));
+  /** None of these (a credential, or what only the answer held) reached the console */
+  const neverLogged = (...values: string[]) => values.forEach(value => expect(logged().join('\n')).not.toContain(value));
 
   it('searches Huron with its filters, page and fields, with a JWT from the external-token exchange', async () => {
     const authenticate = jest.spyOn(AuthToken.prototype, 'authenticate').mockResolvedValue(jwt(Date.now() / 1000 + 3600));
@@ -44,7 +42,10 @@ describe('the live sources', () => {
     expect(calls[0].url).toBe(`${BASE}/api/v2/persons?filter[100!lastName!and]=eq:Bunny&pagination[offset]=2&pagination[pageSize]=20&include=hrn,firstName`);
     expect(calls[0].headers.Authorization).toMatch(/^Bearer x\./);
     expect(authenticate).toHaveBeenCalledTimes(1);
-    nothingLogged('Bunny');
+    expect(logged()).toEqual([
+      expect.stringMatching(/^Huron GET https:\/\/huron\.example\/api\/v2\/persons\?filter\[100!lastName!and\]=eq:Bunny&.* answered 200 in \d+ ms$/)
+    ]);
+    neverLogged('Bugs', 'Bearer', 'EXTERNAL-TOKEN');
   });
 
   it('keeps its JWT until near expiry, and renews it once on a 401', async () => {
@@ -65,7 +66,7 @@ describe('the live sources', () => {
     expect(authenticate).toHaveBeenCalledTimes(1);
   });
 
-  it('fails with the status alone: no URL, nothing searched, no credential', async () => {
+  it('fails with the status alone, and logs the request readably but for its credential', async () => {
     jest.spyOn(AuthToken.prototype, 'authenticate').mockResolvedValue(jwt(Date.now() / 1000 + 3600));
     fakeFetch([{ status: 403 }]);
     const error = await new LiveHuronSource(client())
@@ -73,7 +74,8 @@ describe('the live sources', () => {
       .catch(caught => caught);
     expect(error).toBeInstanceOf(SourceError);
     expect(error).toMatchObject({ source: 'huron', status: 403, message: 'Huron answered HTTP 403' });
-    nothingLogged('bugs.bunny', 'EXTERNAL-TOKEN');
+    expect(logged()).toEqual([expect.stringMatching(/=eq:bugs\.bunny@acme\.example&.* answered 403 in \d+ ms$/)]);
+    neverLogged('Bearer', 'EXTERNAL-TOKEN');
   });
 
   it('keeps the external token out of a failed exchange\'s error', async () => {
@@ -95,7 +97,20 @@ describe('the live sources', () => {
     expect(await source.byHrn('hrn:hrs:persons:2')).toBeUndefined();
   });
 
-  it('asks CDM by BUID with its API key, and logs nothing', async () => {
+  it('logs a request that gets no answer, and says why', async () => {
+    const cdm = new LiveCdmSource({ baseUrl: 'https://cdm.example', apiKey: 'CDM-KEY' }, '/person/v1/person');
+    const fetching = jest.spyOn(global, 'fetch').mockRejectedValueOnce(Object.assign(new Error('x'), { name: 'TimeoutError' }));
+    expect(await cdm.byBuid('U90000001').catch(caught => caught)).toMatchObject({ source: 'cdm', message: 'The BU CDM API timed out' });
+    fetching.mockRejectedValueOnce(new TypeError('fetch failed'));
+    expect(await cdm.byBuid('U90000002').catch(caught => caught)).toMatchObject({ source: 'cdm', message: 'The BU CDM API could not be reached' });
+    expect(logged()).toEqual([
+      expect.stringMatching(/^CDM GET .*buid=U90000001 timed out after \d+ ms$/),
+      expect.stringMatching(/^CDM GET .*buid=U90000002 could not be reached after \d+ ms$/)
+    ]);
+    neverLogged('CDM-KEY');
+  });
+
+  it('asks CDM by BUID with its API key, and logs the request but neither the key nor the record', async () => {
     const record = { personid: 'U90000001', personBasic: { names: [{ firstName: 'Bugs' }] } };
     const calls = fakeFetch([{ status: 200, body: { response: [record] } }, { status: 200, body: { response: [] } }, { status: 500 }]);
     const cdm = new LiveCdmSource({ baseUrl: 'https://cdm.example', apiKey: 'CDM-KEY' }, '/person/v1/person');
@@ -104,7 +119,12 @@ describe('the live sources', () => {
     expect(await cdm.byBuid('U90000002')).toBeUndefined();
     const error = await cdm.byBuid('U90000003').catch(caught => caught);
     expect(error).toMatchObject({ source: 'cdm', status: 500, message: 'The BU CDM API answered HTTP 500' });
-    nothingLogged('U9000000', 'CDM-KEY');
+    expect(logged()).toEqual([
+      expect.stringMatching(/^CDM GET https:\/\/cdm\.example\/person\/v1\/person\?buid=U90000001 answered 200 in \d+ ms$/),
+      expect.stringMatching(/buid=U90000002 answered 200 in \d+ ms$/),
+      expect.stringMatching(/buid=U90000003 answered 500 in \d+ ms$/)
+    ]);
+    neverLogged('Bugs', 'CDM-KEY');
   });
 
   it('takes the empty record CDM gives a BUID it doesn\'t know as not found', async () => {

@@ -12,6 +12,7 @@
  *   LOOKUP_SEARCH_FULL_RECORDS  true: as a caller allowed full records
  *   LOOKUP_SEARCH_PAGES         how many pages to follow (default 1)
  *   LOOKUP_SEARCH_SHOW_PEOPLE   true: print the people found; otherwise only counts are printed
+ *                              (live sources also log their requests, which name what was searched for)
  *   INTEGRATION_CONFIG_PATH, INTEGRATION_SECRET_NAME, INTEGRATION_SECRET_REGION, and the DATATARGET_/DATASOURCE_
  *   credential variables: see src/search/live/LiveConfig.ts
  */

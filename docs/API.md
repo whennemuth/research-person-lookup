@@ -1,8 +1,8 @@
 # Research admin API: a guide for client developers
 
 Lookups for research administration, for programs to call. Today the service finds **BU people**, by BUID, email, name,
-unit, person type or Huron role; other lookups may join it. It stores no person data: each search asks the systems of
-record (the BU source, CDM, and Huron) as it is made.
+unit, person type or Huron role; other lookups may join it. It keeps no copy of anyone's data: each search asks the
+systems of record (the BU source, CDM, and Huron) as it is made.
 
 **The routes, parameters, answers and errors are in the API's specification**, on the **API** tab of the service's web
 page, for anyone with a role. You can download it there as an OpenAPI document, for Postman or a client generator. This
@@ -98,7 +98,7 @@ Content-Type: application/json
 { "lastName": "Smith", "personType": "employee" }
 ```
 
-A search is a POST so that no name or email lands in a URL or a log of URLs. The web page's Search tab builds the same
+A search is a POST so that no name or email lands in the URL your program calls. The web page's Search tab builds the same
 request as you fill in its form, and shows it. The specification lists every parameter. `GET /api/v1/orgs` and
 `GET /api/v1/roles` list the units and Huron roles to search by.
 
@@ -142,3 +142,5 @@ gets that answer.
 - **The audit**: each search is recorded with who made it (the token's owner and the token), when, the parameters and
   the count. A BUID, email or name is recorded as a keyed hash, never as given. Exchanges are recorded too. Records are
   kept 90 days.
+- **The service's logs**: the requests a search makes to CDM and Huron are logged for three months, with the BUID, email or
+  name searched for, never the records found. Only people who run the service can read them.

@@ -18,7 +18,9 @@ CloudFront waits for an answer as long as the Lambda may take (`LAMBDA.ui.timeou
 5 seconds before that (`SEARCH_TIME_LIMIT_SECONDS`, which the stack sets), whatever timeouts the integration config gives
 CDM and Huron, so that a source that doesn't answer still gets the client a `502` and the search an audit entry.
 Its access logs hold the paths requested: of the API's, only the token exchange's names anyone, the token's owner
-(`/api/v1/token/<buPrincipal>`). A token travels in a header and a search in the body, so neither is logged.
+(`/api/v1/token/<buPrincipal>`). A token travels in a header and a search in the body, so neither is in
+them. The Lambdas' own logs (`/aws/lambda/<stack>-api`, `-ui` and `-refresh`, kept three months) hold each request made to
+CDM and Huron, with the BUID, name or email searched for: give access to them accordingly.
 
 ## How configuration reaches the Lambdas
 

@@ -1,15 +1,15 @@
 /**
  * The real CDM and Huron, and Huron's units and roles, read-only. Adapted from the dashboard's PersonLookup
  * (integration-huron-person-fargate/dashboard/src/services/PersonLookup.ts), which asks CDM through
- * BuCdmPersonDataSource and Huron through ReadPerson and ReadPeople. Those log their request URLs, which carry the
- * BUID, names and emails searched for, so these make the same requests without logging (HuronClient.ts, and a fetch
- * with the CDM API key here).
+ * BuCdmPersonDataSource and Huron through ReadPerson and ReadPeople. These make the same requests themselves (HuronClient.ts
+ * says why), each logged by RequestLog.ts.
  */
 import { Config, EndpointConfigForApiKey, HuronPerson } from 'integration-huron-person';
 import { PERSONS_PATH, Query, filterParams, queryString } from '../HuronQuery';
 import { ListSource, OrgEntry, RoleEntry } from '../Lists';
 import { CdmRecord, CdmSource, HuronPage, HuronSource, SourceError } from '../Sources';
 import { HuronClient } from './HuronClient';
+import { NoAnswer, loggedGet } from './RequestLog';
 
 type ListPage<T> = { data?: T[]; pagination?: { total?: number } };
 
@@ -52,13 +52,9 @@ export class LiveCdmSource implements CdmSource {
     url.searchParams.append('buid', buid);
     let response: Response;
     try {
-      response = await fetch(url, {
-        headers: { 'x-api-key': this.endpoint.apiKey, Accept: 'application/json' },
-        signal: AbortSignal.timeout(this.endpoint.timeout ?? 30000)
-      });
+      response = await loggedGet('CDM', `${url}`, { 'x-api-key': this.endpoint.apiKey, Accept: 'application/json' }, this.endpoint.timeout ?? 30000);
     } catch (error) {
-      const reason = error instanceof Error && error.name === 'TimeoutError' ? 'timed out' : 'could not be reached';
-      throw new SourceError('cdm', undefined, `The BU CDM API ${reason}`);
+      throw error instanceof NoAnswer ? new SourceError('cdm', undefined, `The BU CDM API ${error.reason}`) : error;
     }
     if (response.status === 404) {
       return undefined;

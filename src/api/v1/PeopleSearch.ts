@@ -25,7 +25,7 @@ export const searchPeople = async (service: SearchService, body: unknown, caller
   }
 };
 
-/** The search route's answer. The search's body never reaches a log line */
+/** The search route's answer. An error logged here names nothing searched for: the requests to CDM and Huron do */
 export const answerPeopleSearch = async (event: LambdaFunctionUrlEvent, caller: Caller): Promise<LambdaFunctionUrlResult> => {
   let body: unknown;
   try {

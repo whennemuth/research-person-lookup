@@ -20,7 +20,7 @@ import { OnePerson, PERSON_TYPES, PeoplePage, PersonDetails, PersonSummary, Unit
 import { RoleEntry, UnitEntry } from './Picklists';
 
 /** The API's version, as its paths have it (/api/v1), and the document's: raise the document's when the API changes */
-export const DOCUMENT_VERSION = '1.0.1';
+export const DOCUMENT_VERSION = '1.0.2';
 
 type Schema = Record<string, unknown>;
 /** A schema for every field of T, and no other */
@@ -206,7 +206,7 @@ export const openApiDocument = (apiUrl?: string): Schema => {
       version: DOCUMENT_VERSION,
       description: [
         'Lookups for research administration, for programs to call. Today it finds **BU people**, by BUID, email, name, unit, person type or Huron role; other lookups may join it.',
-        'The service stores no person data: each search asks the BU source (CDM) or Huron as it is made.',
+        'The service keeps no copy of anyone\'s data: each search asks the BU source (CDM) or Huron as it is made. Its logs keep what was searched for, for three months, never the records found.',
         'An **API token** is issued on this service\'s web page. Exchange it for a **JWT**, and send the JWT with every other request.',
         'The API is for programs, server to server: it sends no CORS headers, so a page of another site can\'t call it.',
         `Each API token may make ${DEFAULT_REQUESTS_PER_MINUTE} requests a minute, exchanges and calls alike, unless the landscape sets another limit.`,
@@ -253,7 +253,7 @@ export const openApiDocument = (apiUrl?: string): Schema => {
             'Every parameter given narrows the search, but for `roles`, which match any one of them. Give at least one of `sourceIdentifier`, `email`, `firstName`, `lastName`, `orgId`, `orgName` or `roles`.',
             'With a `sourceIdentifier` that finds someone, the other parameters are ignored. **Only a search by `sourceIdentifier` reaches the BU source**: every other one asks Huron, and finds only people who are in Huron.',
             'A search that finds one person answers their details; any other, a page of summaries (as does one split into several Huron queries, even for one person). For a whole list, search again with each answer\'s `cursor` until there is none.',
-            'It is a POST so that no name or email lands in a URL, or a log of URLs.',
+            'It is a POST so that no name or email lands in the URL you call.',
             curl(`curl -X POST ${url}/api/v1/people/search \\`, '     -H "Authorization: Bearer <JWT>" -H "Content-Type: application/json" \\', '     -d \'{"lastName":"Duck","personType":"employee"}\'')
           ].join('\n\n'),
           security: [{ jwt: [] }],

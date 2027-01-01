@@ -1,9 +1,9 @@
 # Research admin API
 
 A lookup service for research administration, which other applications call for what BU's and Huron's systems of record
-hold. Today it finds [people](#finding-people); other lookups may join that one. It stores no person data: each search
-asks the systems of record (the BU CDM source API and Huron's API) at request time. A web page behind Shibboleth sign-in
-offers a showcase search, API token issuance and administration of the service's users and roles.
+hold. Today it finds [people](#finding-people); other lookups may join that one. It keeps no copy of anyone's data: each
+search asks the systems of record (the BU CDM source API and Huron's API) at request time. A web page behind Shibboleth
+sign-in offers a showcase search, API token issuance and administration of the service's users and roles.
 
 **Why use it.** Technically, a client could call the BU CDM and Huron APIs itself, so why use this service? A search
 here is one request; without the service, the client would do the same work itself, against two systems of record
@@ -193,10 +193,12 @@ the request and words the answer.
   a unit with several roles takes a request a role); a cursor then pages through them in turn.
 - **Responses**: one person as their display subset (plus the whole record for `fullRecords`), several as slim
   records a page at a time, up to a ceiling of 2,000.
-- **Live sources never log a URL**: `src/search/live/` asks Huron and CDM through its own small clients, because
-  integration-huron-person's log every request URL, and search URLs carry names and emails.
+- **Each request to CDM and Huron is logged** (`src/search/live/RequestLog.ts`): its URL, with the BUID, name or email
+  searched for, its status and its time, so that a search can be traced. No record and no credential is: a CDM record
+  that can't be mapped is logged by its BUID and the error alone. The logs are kept three months.
 
-To try a search without the server (counts only, unless `LOOKUP_SEARCH_SHOW_PEOPLE=true`):
+To try a search without the server (counts only, unless `LOOKUP_SEARCH_SHOW_PEOPLE=true`; live sources also log their
+requests, which name what was searched for):
 
 ```bash
 LOOKUP_SEARCH_REQUEST='{"lastName":"Bunny"}' npx tsx src/api/v1/PeopleSearchHarness.ts

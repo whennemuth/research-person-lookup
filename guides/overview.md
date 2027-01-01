@@ -45,5 +45,6 @@ the guides to the roles you hold.
 
 ## What's kept, and what isn't
 
-No names, emails, BUIDs or records are stored. Searches, token use and role changes are recorded in an audit trail for
-90 days, with any value that identifies a person masked so that it can't be read back.
+No one's record is kept. Searches, token use and role changes are recorded in an audit trail for 90 days, with any value
+that identifies a person masked so that it can't be read back. For troubleshooting, the service's own logs keep the BUID,
+name or email searched for, for three months; only the people who run the service can read those.
