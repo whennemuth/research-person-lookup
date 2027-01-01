@@ -33,6 +33,9 @@ A search finds BU people by BUID, email, name, unit, person type or Huron role. 
   request, it splits it over several and pages through them behind one cursor.
 - **It answers in one shape**: the same fields for a person whichever system found them, mapped as the sync maps
   them into Huron.
+- **It always answers.** A search has one time limit for all it asks (`SEARCH_TIME_LIMIT_SECONDS`, 25 by default; the stack
+  sets it just below what each Lambda may take). If CDM or Huron hasn't answered by then, the search ends as
+  `502 SOURCE_ERROR`, and is audited like any other.
 - **It turns away searches that can't work** before asking anyone: no parameters, a person type alone, or a unit or
   role that doesn't exist.
 
@@ -458,7 +461,7 @@ address in a label into an "Unsupported markdown: link": keep addresses out of d
 | `src/audit/` | The audit trail: its store, the masking, what each request records |
 | `src/authorization/` | The roles and actions, the gate, the access table |
 | `src/handlers/` | The UI, API and refresh Lambda handlers, the administration and token routes, and how requests are read and responses written |
-| `src/platform/` | Pieces copied from pi-status (themselves mostly from the fargate dashboard), each naming its source in its first comment: claims verification, the principal, authentication, Lambda event types, the local server |
+| `src/platform/` | Pieces copied from pi-status (themselves mostly from the fargate dashboard), each naming its source in its first comment: claims verification, the principal, authentication, Lambda event types, the local server. And two small helpers of our own: `Once.ts`, `TimeLimit.ts` |
 | `src/lists/` | The org and role tables (in memory and DynamoDB) and their refresh |
 | `src/search/` | The search core, which knows nothing of the API's versions: rules, Huron's filter syntax, cursors, records; `live/` asks the real CDM and Huron |
 | `src/services/` | `ServiceProvider`, the service's secret (and its harness), and in `offline/` the sample users, people, units and roles and the stand-in sources |

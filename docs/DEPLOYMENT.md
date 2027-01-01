@@ -13,7 +13,10 @@ edge-lambda stack the Shibboleth construct adds (`lib/SignIn.ts`). Use `AWS_PROF
 | CloudFront distribution, DNS record | Made by the Shibboleth construct (`lib/SignIn.ts`), for the page and the API both, so the API needs no record or certificate of its own. |
 | Refresh Lambda `<stack>-refresh` | Rewrites the org and role tables from Huron: daily (`REFRESH.schedule`, default `cron(0 9 * * ? *)`, UTC) and once after the stack is first created (asynchronously: a failure shows in its log, not as a failed deploy). |
 
-CloudFront waits at most 60 seconds for an answer, so a longer `LAMBDA.api.timeoutSeconds` gains a client nothing.
+CloudFront waits for an answer as long as the Lambda may take (`LAMBDA.ui.timeoutSeconds`, default 30, and
+`LAMBDA.api.timeoutSeconds`, default 60) but at most 60 seconds, so a longer timeout gains a client nothing. A search ends
+5 seconds before that (`SEARCH_TIME_LIMIT_SECONDS`, which the stack sets), whatever timeouts the integration config gives
+CDM and Huron, so that a source that doesn't answer still gets the client a `502` and the search an audit entry.
 Its access logs hold the paths requested: of the API's, only the token exchange's names anyone, the token's owner
 (`/api/v1/token/<buPrincipal>`). A token travels in a header and a search in the body, so neither is logged.
 

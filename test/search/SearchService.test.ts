@@ -12,7 +12,12 @@ import {
 } from '../../src/services/offline/SamplePeople';
 import { ServiceProvider } from '../../src/services/ServiceProvider';
 
-type Setup = { huron?: HuronSource; cdm?: CdmSource; limits?: { urlBudget?: number } };
+type Setup = {
+  huron?: HuronSource;
+  cdm?: CdmSource;
+  cdmMapper?: () => Promise<CdmDisplayMapper>;
+  limits?: { urlBudget?: number; timeMs?: number };
+};
 
 /** Criteria with the ones not given left at nothing: whole criteria are the callers' to make */
 type Some = Partial<SearchCriteria>;
@@ -27,7 +32,7 @@ const make = (setup: Setup = {}) => {
     cdm: setup.cdm ?? new InMemoryCdmSource(SAMPLE_CDM_RECORDS),
     huron,
     lists: new Lists(new StaticListSource(SAMPLE_ORGS, SAMPLE_ROLES)),
-    cdmMapper: async () => new CdmDisplayMapper({ currentTerms: [], idpName: SAMPLE_IDP_NAME }),
+    cdmMapper: setup.cdmMapper ?? (async () => new CdmDisplayMapper({ currentTerms: [], idpName: SAMPLE_IDP_NAME })),
     limits: setup.limits
   });
   return {
@@ -312,6 +317,36 @@ describe('the search when a source fails', () => {
     const cdm: CdmSource = { byBuid: async () => { throw new Error('socket hang up'); } };
     expect(await problem(make({ cdm }).service.search({ sourceIdentifier: sampleBuid(1) }, searcher)))
       .toEqual({ kind: 'sourceFailed', source: 'cdm', status: undefined });
+  });
+
+  it('says so when the current terms can\'t be read, as they come from CDM', async () => {
+    const { service } = make({ cdmMapper: async () => { throw new Error('Request failed with status code 500'); } });
+    expect(await problem(service.search({ sourceIdentifier: sampleBuid(1) }, searcher))).toEqual({ kind: 'sourceFailed', source: 'cdm' });
+  });
+
+  it('gives up on a source that doesn\'t answer in the search\'s time, naming it', async () => {
+    const never = () => new Promise<never>(() => undefined);
+    const limits = { timeMs: 30 };
+    const byBuid = { sourceIdentifier: sampleBuid(1) };
+    const failures = [
+      problem(make({ limits, cdm: { byBuid: never } }).service.search(byBuid, searcher)),
+      problem(make({ limits, cdmMapper: never }).service.search(byBuid, searcher)),
+      problem(make({ limits, huron: { search: never, byHrn: never } }).service.search({ lastName: 'Bunny' }, searcher))
+    ];
+    expect(await Promise.all(failures)).toEqual(['cdm', 'cdm', 'huron'].map(source => ({ kind: 'sourceFailed', source })));
+  });
+
+  it('gives a search one time in all, not one for each request it makes', async () => {
+    let asked = 0;
+    const slow = <T>(answer: T) => new Promise<T>(resolve => setTimeout(() => resolve(answer), 120));
+    // CDM doesn't know them, Huron is asked by BUID and then by name: 360 ms of requests, none over the limit alone
+    const cdm: CdmSource = { byBuid: () => slow(undefined) };
+    const huron: HuronSource = { search: () => (asked++, slow({ people: [], total: 0 })), byHrn: () => slow(undefined) };
+    const both = { sourceIdentifier: 'U99999999', lastName: 'Nobody' };
+    expect(await problem(make({ cdm, huron, limits: { timeMs: 180 } }).service.search(both, searcher)))
+      .toEqual({ kind: 'sourceFailed', source: 'huron' });
+    expect(asked).toBe(1);
+    expect(people(await make({ cdm, huron, limits: { timeMs: 5000 } }).service.search(both, searcher)).people).toEqual([]);
   });
 
   it('says so when the request is refused for its length (the stand-in plays the CDN)', async () => {

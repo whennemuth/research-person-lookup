@@ -226,12 +226,16 @@ describe('the API at the page\'s host', () => {
     ]);
   });
 
-  it('waits as long as the API Lambda may take, but no longer than CloudFront can', () => {
-    const waits = (timeoutSeconds: number) => {
-      const { config, originOf } = distributionOf({ LAMBDA: { api: { timeoutSeconds } } });
-      return originOf(config.CacheBehaviors[0]).CustomOriginConfig.OriginReadTimeout;
+  it('waits as long as each web Lambda may take, but no longer than CloudFront can, and searches end before that', () => {
+    const waits = (LAMBDA: IContext['LAMBDA']) => {
+      const { template, config, originOf } = distributionOf({ LAMBDA });
+      const [ui, api] = [config.DefaultCacheBehavior, config.CacheBehaviors[0]]
+        .map(behavior => originOf(behavior).CustomOriginConfig.OriginReadTimeout);
+      const limitOf = (kind: string) => environmentOf(template, `res-admin-api-example-${kind}`).SEARCH_TIME_LIMIT_SECONDS;
+      return { ui: [ui, limitOf('ui')], api: [api, limitOf('api')] };
     };
-    expect([45, 300].map(waits)).toEqual([45, 60]);
+    expect(waits({})).toEqual({ ui: [30, '25'], api: [60, '55'] });
+    expect(waits({ ui: { timeoutSeconds: 40 }, api: { timeoutSeconds: 300 } })).toEqual({ ui: [40, '35'], api: [60, '55'] });
   });
 
   it('needs a host name in the context', () => {

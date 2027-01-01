@@ -309,7 +309,7 @@ export const openApiDocument = (apiUrl?: string): Schema => {
             400: refusal('The search was refused', SEARCH_ERRORS),
             ...CALL_REFUSALS,
             500: refusal('The service failed', { ...FAILED, SEARCH_FAILED: 'the search failed: try again, and tell the service\'s Admins if it lasts' }),
-            502: refusal('CDM or Huron didn\'t answer', { SOURCE_ERROR: 'try again' } satisfies Partial<Record<SearchErrorCode, string>>)
+            502: refusal('CDM or Huron failed, or didn\'t answer in time', { SOURCE_ERROR: 'try again' } satisfies Partial<Record<SearchErrorCode, string>>)
           }
         }
       },

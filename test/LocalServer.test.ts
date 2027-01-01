@@ -368,6 +368,26 @@ describe('the local server\'s handlers', () => {
       expect((await porky.api('GET', '/api/v1/roles', bearer(jwt))).status).toBe(200);
     });
 
+    it('answers and audits a search whose source doesn\'t answer, on the page and through the API', async () => {
+      const { porky, token } = await issued();
+      quietly();
+      process.env.SEARCH_TIME_LIMIT_SECONDS = '0.05';
+      const service = await porky.services.getSearchService();
+      (service as any).params.cdm.byBuid = () => new Promise(() => undefined);
+      const jwt = (await porky.api('GET', '/api/v1/token/porky', bearer(token))).body;
+      const answers = [
+        await porky('POST', '/api/search', { sourceIdentifier: 'U90000005' }),
+        await porky.api('POST', '/api/v1/people/search', bearer(jwt), { sourceIdentifier: 'U90000005' })
+      ];
+      for (const { status, json } of answers) {
+        expect([status, json]).toEqual([502, { error: 'SOURCE_ERROR', message: 'The BU CDM API did not answer the search' }]);
+      }
+      const { items } = await porky.services.getAuditStore().list({ limit: 10 });
+      const searches = items.filter(item => item.event === 'search');
+      expect(searches.map(({ via, status, detail }) => [via, status, detail]).sort())
+        .toEqual([['api', 502, 'SOURCE_ERROR'], ['ui', 502, 'SOURCE_ERROR']]);
+    });
+
     it('answers as its specification says', async () => {
       const { porky, token, issued: view } = await issued();
       const spec = (await porky('GET', '/api/openapi.json')).json;

@@ -57,6 +57,13 @@ export const API_JWT_LIFETIME_MINUTES = 'API_JWT_LIFETIME_MINUTES';
 /** The audit's HMAC key, which masks identifying search values (locally; deployed, the service's secret's auditHmacKey) */
 export const AUDIT_HMAC_KEY = 'AUDIT_HMAC_KEY';
 
+/**
+ * How long a search may take, in seconds. The stack sets it to a little less than each web Lambda may take, so that a
+ * search whose source doesn't answer still ends with an answer and an audit entry
+ */
+export const SEARCH_TIME_LIMIT_SECONDS = 'SEARCH_TIME_LIMIT_SECONDS';
+export const DEFAULT_SEARCH_TIME_LIMIT_SECONDS = 25;
+
 /** How long a Lambda keeps the units and roles it read before reading the tables again (they are refreshed daily) */
 export const LIST_MAX_AGE_MS = 60 * 60 * 1000;
 
@@ -246,19 +253,26 @@ export class ServiceProvider {
     });
   }
 
+  private static searchTimeMs(): number {
+    const seconds = Number(process.env[SEARCH_TIME_LIMIT_SECONDS]);
+    return (Number.isFinite(seconds) && seconds > 0 ? seconds : DEFAULT_SEARCH_TIME_LIMIT_SECONDS) * 1000;
+  }
+
   private static async makeSearchService(): Promise<SearchService> {
+    const timeMs = this.searchTimeMs();
     if (this.sources() === 'sample') {
       this.requireOffline('The sample people');
       return new SearchService({
         cdm: new InMemoryCdmSource(SAMPLE_CDM_RECORDS),
         huron: new InMemoryHuronSource(SAMPLE_HURON_PEOPLE),
         lists: this.getLists(),
-        cdmMapper: async () => new CdmDisplayMapper({ currentTerms: [], idpName: SAMPLE_IDP_NAME })
+        cdmMapper: async () => new CdmDisplayMapper({ currentTerms: [], idpName: SAMPLE_IDP_NAME }),
+        limits: { timeMs }
       });
     }
     // Loaded only for live sources: it brings in the config chain and the AWS SDK
     const { liveSearchService } = require('../search/live/LiveSearch') as typeof import('../search/live/LiveSearch');
-    return liveSearchService(this.landscape(), this.getLists(), this.credentials());
+    return liveSearchService(this.landscape(), timeMs, this.getLists(), this.credentials());
   }
 
   /** The service's own credentials, laid over the landscape's integration config (none locally: the environment's) */

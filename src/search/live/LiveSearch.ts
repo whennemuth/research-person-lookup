@@ -4,6 +4,7 @@
  */
 import { BuCdmCurrentTermsDataSource, Config, Term } from 'integration-huron-person';
 import { once } from '../../platform/Once';
+import { within } from '../../platform/TimeLimit';
 import { Lists } from '../Lists';
 import { CdmDisplayMapper } from '../Records';
 import { SearchService } from '../SearchService';
@@ -38,17 +39,25 @@ export const liveListSource = async (landscape: string, credentials?: Partial<Co
 /**
  * The search over a landscape's CDM and Huron. Its units and roles come from `lists` (the org and role tables), or
  * when not given, from that Huron directly, read whole on first use (the harness).
+ *
+ * `timeMs` limits each search, and so each request to CDM: a landscape's config may allow CDM minutes, for the sync's
+ * sake, longer than a Lambda has.
  */
-export const liveSearchService = async (landscape: string, lists?: Lists, credentials?: Partial<Config>): Promise<SearchService> => {
+export const liveSearchService = async (
+  landscape: string, timeMs: number, lists?: Lists, credentials?: Partial<Config>
+): Promise<SearchService> => {
   const { config, endpoints, huron } = await connect(landscape, credentials);
+  const { endpoint, fetchPath } = endpoints.cdm;
   return new SearchService({
-    cdm: new LiveCdmSource(endpoints.cdm.endpoint, endpoints.cdm.fetchPath),
+    cdm: new LiveCdmSource({ ...endpoint, timeout: Math.min(endpoint.timeout ?? timeMs, timeMs) }, fetchPath),
     huron: new LiveHuronSource(huron),
     lists: lists ?? new Lists(new HuronListSource(huron)),
-    // The current terms (DataMapper places students with them), read when a CDM record is first displayed
+    // The current terms (DataMapper places students with them), read when a CDM record is first displayed. Limited here
+    // too, so that later searches ask again rather than wait for a reading that hangs
     cdmMapper: once(async () => {
-      const currentTerms: Term[] = await new BuCdmCurrentTermsDataSource({ config }).fetchRaw();
+      const currentTerms: Term[] = await within(timeMs, () => new BuCdmCurrentTermsDataSource({ config }).fetchRaw());
       return new CdmDisplayMapper({ currentTerms, idpName: endpoints.idpName, idpDomain: endpoints.idpDomain });
-    })
+    }),
+    limits: { timeMs }
   });
 };

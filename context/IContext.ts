@@ -53,11 +53,11 @@ export type FunctionSettings = {
 };
 
 export type LambdaSettings = {
-  /** The page and its /api routes, behind CloudFront: CloudFront waits 30 seconds for it by default */
+  /** The page and its /api routes (default 30 seconds). A search ends 5 seconds before its Lambda's time does */
   ui?: FunctionSettings;
   /**
-   * The API, behind CloudFront without the sign-in, with reserved concurrency to cap the cost of a flood. CloudFront
-   * waits at most 60 seconds for it, whatever its timeout
+   * The API, behind CloudFront without the sign-in, with reserved concurrency to cap the cost of a flood (default 60
+   * seconds). CloudFront waits at most 60 seconds for either Lambda, whatever its timeout
    */
   api?: FunctionSettings & { reservedConcurrency?: number };
   /** The org and role refresh */

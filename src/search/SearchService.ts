@@ -12,8 +12,13 @@
  *
  * One person found: their display subset, and their whole record for a caller allowed full records. Several: slim
  * records a page at a time, with a cursor for the next page, up to a ceiling.
+ *
+ * A search has one time limit for everything it asks (limits.timeMs): past it, the source being asked has failed to
+ * answer. It must end before the Lambda is stopped, which would leave the caller without an answer and the audit
+ * without the search.
  */
 import { HuronPerson } from 'integration-huron-person';
+import { within } from '../platform/TimeLimit';
 import { CursorState, decodeCursor, encodeCursor, fingerprint } from './Cursor';
 import { Condition, Group, INCLUDE_INACTIVE, PRIMARY_UNIT_ID, Query, UNIT_FIELDS, distribute, splitQuery } from './HuronQuery';
 import { Lists, OrgEntry, OrgIndex } from './Lists';
@@ -67,9 +72,16 @@ export type SearchServiceParams = {
   huron: HuronSource;
   lists: Lists;
   cdmMapper: () => Promise<CdmDisplayMapper>;
-  /** Overrides, for tests */
-  limits?: { urlBudget?: number };
+  limits?: {
+    /** The longest URL Huron is sent (for tests) */
+    urlBudget?: number;
+    /** How long a search may take in all; without it, as long as its sources do */
+    timeMs?: number;
+  };
 };
+
+/** When a search must have ended (Date.now()'s clock), if it has a time limit */
+type Deadline = number | undefined;
 
 const NO_ONE: People = { people: [], total: 0, truncated: false };
 
@@ -82,26 +94,32 @@ export class SearchService {
 
   /** Search, or throw a SearchProblem */
   async search(criteria: SearchCriteria, options: SearchOptions): Promise<SearchResult> {
+    const timeMs = this.params.limits?.timeMs;
+    const deadline: Deadline = timeMs === undefined ? undefined : Date.now() + timeMs;
     if (criteria.sourceIdentifier && !criteria.cursor) {
-      return this.byBuid(criteria, options);
+      return this.byBuid(criteria, options, deadline);
     }
     if (!narrowsHuronSearch(criteria)) {
       throw new SearchProblem({ kind: criteria.sourceIdentifier ? 'noNextPage' : 'nothingToSearchBy' });
     }
-    return this.huronSearch(criteria, options);
+    return this.huronSearch(criteria, options, deadline);
   }
 
   /** Rule 1 */
-  private async byBuid(criteria: SearchCriteria, options: SearchOptions): Promise<SearchResult> {
+  private async byBuid(criteria: SearchCriteria, options: SearchOptions, deadline: Deadline): Promise<SearchResult> {
     const buid = criteria.sourceIdentifier!;
-    const record = await this.ask('cdm', () => this.params.cdm.byBuid(buid));
+    const record = await this.ask('cdm', deadline, () => this.params.cdm.byBuid(buid));
     if (record) {
-      const [mapper, orgs] = await Promise.all([this.params.cdmMapper(), this.params.lists.orgs()]);
+      // The mapper reads the current terms from CDM the first time
+      const [mapper, orgs] = await Promise.all([
+        this.ask('cdm', deadline, () => this.params.cdmMapper()),
+        this.params.lists.orgs()
+      ]);
       return { source: 'cdm', display: mapper.display(record, orgs), ...(options.fullRecords ? { person: record } : {}) };
     }
 
     const group: Group = [{ field: 'sourceIdentifier', op: 'eq', value: buid }, ...this.inactive(criteria)];
-    const found = await this.ask('huron', () => this.params.huron.search([group], 0, 10));
+    const found = await this.ask('huron', deadline, () => this.params.huron.search([group], 0, 10));
     if (found.people.length === 1) {
       return this.onePerson(found.people[0], options);
     }
@@ -109,12 +127,12 @@ export class SearchService {
       const orgs = await this.params.lists.orgs();
       return { people: found.people.map(person => slimFromHuron(person, orgs)), total: found.total, truncated: false };
     }
-    return narrowsHuronSearch(criteria) ? this.huronSearch(criteria, options) : NO_ONE;
+    return narrowsHuronSearch(criteria) ? this.huronSearch(criteria, options, deadline) : NO_ONE;
   }
 
   /** Rule 2, a page at a time */
-  private async huronSearch(criteria: SearchCriteria, options: SearchOptions): Promise<SearchResult> {
-    const queries = await this.queries(criteria);
+  private async huronSearch(criteria: SearchCriteria, options: SearchOptions, deadline: Deadline): Promise<SearchResult> {
+    const queries = await this.queries(criteria, deadline);
     const { pageSize } = criteria;
     const searchPrint = fingerprint(queries, pageSize);
     let state: CursorState = criteria.cursor
@@ -122,11 +140,12 @@ export class SearchService {
       : { f: searchPrint, q: 0, p: 0, n: 0 };
 
     for (let hops = 0; ; hops++) {
-      const page = await this.ask('huron', () => this.params.huron.search(queries[state.q], state.p, pageSize, SLIM_FIELDS));
+      const page = await this.ask('huron', deadline,
+        () => this.params.huron.search(queries[state.q], state.p, pageSize, SLIM_FIELDS));
 
       // One person, on the first page of a one-query search: their display subset (and whole record), as for a BUID
       if (!criteria.cursor && queries.length === 1 && page.total === 1 && page.people.length === 1 && page.people[0].hrn) {
-        const person = await this.ask('huron', () => this.params.huron.byHrn(page.people[0].hrn!));
+        const person = await this.ask('huron', deadline, () => this.params.huron.byHrn(page.people[0].hrn!));
         if (person) {
           return this.onePerson(person, options);
         }
@@ -166,7 +185,7 @@ export class SearchService {
   }
 
   /** The search's Huron queries: every parameter's conditions, distributed over the unit and role alternatives */
-  async queries(criteria: SearchCriteria): Promise<Query[]> {
+  async queries(criteria: SearchCriteria, deadline?: Deadline): Promise<Query[]> {
     const common: Condition[] = [];
     if (criteria.email) {
       common.push({ field: 'contactInformation.email', op: 'eq', value: criteria.email });
@@ -182,8 +201,8 @@ export class SearchService {
     }
     common.push(...this.inactive(criteria));
 
-    const units = criteria.org ? await this.unitAlternatives(criteria) : [];
-    const roles = await this.roleAlternatives(criteria.roles);
+    const units = criteria.org ? await this.unitAlternatives(criteria, deadline) : [];
+    const roles = await this.roleAlternatives(criteria.roles, deadline);
     const groups = distribute(units, roles).map(group => [...group, ...common]);
     const queries = splitQuery(groups, this.urlBudget);
     if (queries.length > MAX_QUERIES) {
@@ -193,8 +212,8 @@ export class SearchService {
   }
 
   /** The unit in any of the three unit fields; with includeSubUnits, the units below it in the primary unit too */
-  private async unitAlternatives(criteria: SearchCriteria): Promise<Condition[][]> {
-    const orgs = await this.ask('huron', () => this.params.lists.orgs());
+  private async unitAlternatives(criteria: SearchCriteria, deadline: Deadline): Promise<Condition[][]> {
+    const orgs = await this.ask('huron', deadline, () => this.params.lists.orgs());
     const unit = this.resolveUnit(criteria.org!, orgs);
     const [primary, ...others] = UNIT_FIELDS;
     const otherUnits: Condition[][] = others.map(field => [{ field, op: 'eq', value: unit.hrn }]);
@@ -229,11 +248,11 @@ export class SearchService {
     return entries[0];
   }
 
-  private async roleAlternatives(roles: string[]): Promise<Condition[][]> {
+  private async roleAlternatives(roles: string[], deadline: Deadline): Promise<Condition[][]> {
     if (!roles.length) {
       return [];
     }
-    const index = await this.ask('huron', () => this.params.lists.roles());
+    const index = await this.ask('huron', deadline, () => this.params.lists.roles());
     const resolved = roles.map(role => index.resolve(role));
     const unknown = resolved.filter(role => !role).length;
     if (unknown) {
@@ -252,10 +271,13 @@ export class SearchService {
     return { source: 'huron', display: displayFromHuron(person, orgs), ...(options.fullRecords ? { person } : {}) };
   }
 
-  /** Ask a source; a failure becomes a problem that names the source and its status, nothing more */
-  private async ask<T>(source: 'cdm' | 'huron', call: () => Promise<T>): Promise<T> {
+  /**
+   * Ask a source, for as long as the search has left; a failure, or no answer by then, becomes a problem that names the
+   * source and its status, nothing more
+   */
+  private async ask<T>(source: 'cdm' | 'huron', deadline: Deadline, call: () => Promise<T>): Promise<T> {
     try {
-      return await call();
+      return await (deadline === undefined ? call() : within(deadline - Date.now(), call));
     } catch (error) {
       if (error instanceof SearchProblem) {
         throw error;

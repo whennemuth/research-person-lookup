@@ -101,6 +101,9 @@ headings that say so, and don't announce a lookup nobody has decided on. How to 
   parameters, answers or errors. The build and `test/api/v1/OpenApi.test.ts` catch most drift, but not its prose.
   `docs/API.md` is the client developers' guide: how to get access and how a search works, never the parameters or
   codes again.
+- **A search must end before its Lambda does** (`limits.timeMs` in `src/search/SearchService.ts`): a stopped Lambda gives
+  the client CloudFront's bare 504 and leaves no audit entry. The landscapes' configs allow CDM minutes, for the sync, so
+  every call to a source goes through `ask()`, which applies the search's deadline.
 - **The search core never learns which version is asking** (`src/search/`): a version that must behave differently sets
   a named option of `SearchOptions`, required so that every version states its choice. `test/api/Boundaries.test.ts`
   fails on an import that crosses the lines.

@@ -126,6 +126,10 @@ A unit with several roles, or with many sub-units, takes several Huron queries. 
 To get a whole list, loop: search, add the page's people, and search again with its `cursor` and the same parameters
 until an answer has none. A 2,000-person result at 200 a page takes 10 requests.
 
+Most searches answer within seconds. When the system asked fails, or hasn't answered after 55 seconds (as the landscape
+sets), the answer is `502 SOURCE_ERROR`, naming it: try again. Give your client a timeout of a minute or more, so that it
+gets that answer.
+
 ## Limits
 
 - **Only a BUID search reaches the BU source.** CDM looks people up by BUID only, so every other search asks Huron and

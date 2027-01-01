@@ -45,7 +45,8 @@ if (require.main === module) {
         throw new Error('LOOKUP_SEARCH_SOURCES=live needs LOOKUP_SEARCH_LANDSCAPE');
       }
       const { liveSearchService } = require('../../search/live/LiveSearch') as typeof import('../../search/live/LiveSearch');
-      service = await liveSearchService(LANDSCAPE);
+      // Longer than a Lambda allows: here a search by unit or role first reads Huron's whole lists
+      service = await liveSearchService(LANDSCAPE, 120_000);
     } else {
       process.env.LOCAL_OFFLINE = 'true';
       process.env.LOOKUP_SOURCES = 'sample';

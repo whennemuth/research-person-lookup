@@ -22,6 +22,11 @@ import { ACTOR_INDEX } from '../src/audit/AuditStore';
 import { ORG_KEY, ROLE_KEY } from '../src/lists/ListStores';
 import { FunctionKind, TableKind, apiUrlParameterName, functionName, tableName } from './ResourceNames';
 
+/** The longest CloudFront waits for an origin's answer without a quota increase */
+const CLOUDFRONT_MAX_WAIT_SECONDS = 60;
+/** A search ends this long before its Lambda must have answered: time for a cold start, the audit entry and the answer */
+const SEARCH_MARGIN_SECONDS = 5;
+
 export type ResearchAdminApiStackProps = StackProps & {
   context: IContext;
   /**
@@ -98,6 +103,11 @@ export class ResearchAdminApiStack extends Stack {
     // briefly get 403 while they catch up).
     const originVerifySecret = `cf-origin-verify-${randomBytes(32).toString('base64url')}`;
 
+    // How long each web Lambda has to answer, and CloudFront waits for it
+    const [apiSeconds, uiSeconds] = [LAMBDA.api?.timeoutSeconds ?? 60, LAMBDA.ui?.timeoutSeconds ?? 30]
+      .map(seconds => Math.min(seconds, CLOUDFRONT_MAX_WAIT_SECONDS));
+    const searchLimit = (seconds: number): string => `${Math.max(1, seconds - SEARCH_MARGIN_SECONDS)}`;
+
     // The API: the token exchange and /api/v1/*
     const api = this.makeFunction('api', 'ApiHandler.ts', LAMBDA.api, { timeoutSeconds: 60, memorySizeMb: 1024 }, {
       ...common,
@@ -107,14 +117,14 @@ export class ResearchAdminApiStack extends Stack {
       TOKENS_TABLE: t.tokens.tableName,
       RATE_TABLE: t.rate.tableName,
       AUDIT_TABLE: t.audit.tableName,
+      SEARCH_TIME_LIMIT_SECONDS: searchLimit(apiSeconds),
       RATE_LIMIT_PER_MINUTE: `${RATE_LIMIT?.requestsPerMinute ?? DEFAULT_REQUESTS_PER_MINUTE}`,
       API_JWT_LIFETIME_MINUTES: `${API_AUTH?.jwtLifetimeMinutes ?? DEFAULT_JWT_LIFETIME_MINUTES}`
     }, LAMBDA.api?.reservedConcurrency ?? DEFAULT_API_RESERVED_CONCURRENCY);
     // Authenticated by its own tokens; server to server, so no CORS
     this.apiFunctionUrl = api.addFunctionUrl({ authType: FunctionUrlAuthType.NONE });
     this.apiOrigin = this.originOf(this.apiFunctionUrl, {
-      // As long as the Lambda may take, up to the longest CloudFront waits without a quota increase
-      readTimeout: Duration.seconds(Math.min(LAMBDA.api?.timeoutSeconds ?? 60, 60)),
+      readTimeout: Duration.seconds(apiSeconds),
       customHeaders: { 'X-Origin-Verify': originVerifySecret }
     });
 
@@ -124,6 +134,7 @@ export class ResearchAdminApiStack extends Stack {
       ACCESS_TABLE: t.access.tableName,
       TOKENS_TABLE: t.tokens.tableName,
       AUDIT_TABLE: t.audit.tableName,
+      SEARCH_TIME_LIMIT_SECONDS: searchLimit(uiSeconds),
       API_URL: this.apiUrl,
       ORIGIN_VERIFY_SECRET: originVerifySecret,
       APP_AUTHORIZATION: appAuthorization,
@@ -135,6 +146,7 @@ export class ResearchAdminApiStack extends Stack {
     });
     this.uiFunctionUrl = ui.addFunctionUrl({ authType: FunctionUrlAuthType.NONE });
     this.uiOrigin = this.originOf(this.uiFunctionUrl, {
+      readTimeout: Duration.seconds(uiSeconds),
       customHeaders: { 'X-Origin-Verify': originVerifySecret, APP_AUTHORIZATION: appAuthorization }
     });
 
